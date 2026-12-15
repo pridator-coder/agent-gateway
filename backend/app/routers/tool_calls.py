@@ -24,7 +24,7 @@ def request_tool_call(
         session_id = payload.session_id,
         tool_name = payload.tool_name,
         arguments = payload.arguments,
-        verdict="allowed",
+        verdict="allow",
         reason = "No policy engine yet",
     )
     db.add(call)
@@ -33,5 +33,8 @@ def request_tool_call(
     return call
 
 @router.get("", response_model=list[ToolCallResponse])
-def list_tool_calls(db: Session = Depends(get_db)) -> list[ToolCall]:
-    return db.query(ToolCall).order_by(ToolCall.requested_at.desc()).limit(100).all()
+def list_tool_calls(session_id: str | None = None, db: Session = Depends(get_db)) -> list[ToolCall]:
+    query = db.query(ToolCall)
+    if session_id is not None:
+        query = query.filter(ToolCall.session_id == session_id)
+    return query.order_by(ToolCall.requested_at.desc()).limit(100).all()

@@ -1,7 +1,10 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+# from pydantic import BaseModel, Field
+# from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 class ToolCallRequest(BaseModel):
     session_id : str = Field(min_length=1,max_length=64)
@@ -19,4 +22,32 @@ class ToolCallResponse(BaseModel):
     requested_at : datetime
 
     model_config = {"from_attributes": True}
-    
+
+Operator = Literal["eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "matches"]
+Action = Literal["allow", "block", "require_approval", "redact"]
+
+
+class Clause(BaseModel):
+    field: str = Field(min_length=1)
+    op: Operator
+    value: int | float | str | list[str]
+
+
+class Condition(BaseModel):
+    match: Literal["all", "any"] = "all"
+    clauses: list[Clause] = []
+
+
+class PolicyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    tool_name: str = Field(min_length=1)
+    condition: Condition
+    action: Action
+    priority: int
+    enabled: bool = True
+    public_reason: str = Field(min_length=1, max_length=1024)
+
+
+class PolicyRead(PolicyCreate):
+    model_config = ConfigDict(from_attributes=True)  # build from the ORM row
+    id: int
