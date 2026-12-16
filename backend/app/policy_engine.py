@@ -6,7 +6,8 @@ so the tests can call it directly without starting anything.
 """
 import operator
 import re
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
 # A unique marker for "this field doesn't exist". We can't use None,
 # because None is a real value an argument might have.
@@ -102,3 +103,96 @@ def evaluate_condition(condition: dict[str, Any], context: dict[str, Any]) -> bo
     if condition.get("match", "all") == "all":
         return all(results)
     return any(results)
+
+
+# ---------------------------------------------------------------------------
+# Step 2: rule matching. Everything above this line is unchanged from step 1.
+# ---------------------------------------------------------------------------
+
+Action = Literal["allow", "block", "require_approval", "redact"]
+
+# What the agent is told when a policy has no public_reason of its own.
+# Deliberately vague: the agent learns the outcome, never the rule.
+DEFAULT_PUBLIC_REASONS: dict[str, str | None] = {
+    "allow": None,
+    "block": "This action was blocked by a security policy.",
+    "require_approval": "This action needs human approval before it can go ahead.",
+    "redact": None,
+}
+
+
+@dataclass(frozen=True)
+class Rule:
+    """A policy as the engine sees it: plain data, no database attached.
+    The router converts each Policy row into one of these (step 3)."""
+
+    id: int
+    name: str
+    tool_name: str  # "*" means every tool
+    condition: dict[str, Any]
+    action: Action
+    priority: int
+    enabled: bool = True
+    public_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Decision:
+    """The engine's answer for one tool call."""
+
+    verdict: Action
+    reason: str  # for the audit log and dashboard; may name the rule
+    public_reason: str | None  # for the agent; never names the rule
+    policy_id: int | None = None  # which policy decided, if any
+
+
+def applies_to_tool(rule: Rule, tool_name: str) -> bool:
+    return rule.tool_name == "*" or rule.tool_name == tool_name
+
+
+def decide(
+    rules: list[Rule],
+    tool_name: str,
+    context: dict[str, Any],
+    default: Action = "allow",
+) -> Decision:
+    """Pick the verdict for one tool call.
+
+    Rules are checked in priority order (lowest number first) and the
+    first one whose condition matches decides. If none match, `default`
+    applies.
+    """
+    candidates = sorted(
+        (rule for rule in rules if rule.enabled and applies_to_tool(rule, tool_name)),
+        # Two rules with the same priority would otherwise be checked in
+        # whatever order the database returned them. Breaking ties by id
+        # makes the outcome the same every time: the older rule wins.
+        key=lambda rule: (rule.priority, rule.id),
+    )
+
+    for rule in candidates:
+        try:
+            matched = evaluate_condition(rule.condition, context)
+        except ConditionError as exc:
+            # Fail closed. We don't know whether this rule should have
+            # fired, so we block rather than risk letting a dangerous
+            # call through. The details go to the log, not the agent.
+            return Decision(
+                verdict="block",
+                reason=f"Policy '{rule.name}' could not be evaluated: {exc}",
+                public_reason=DEFAULT_PUBLIC_REASONS["block"],
+                policy_id=rule.id,
+            )
+        if matched:
+            return Decision(
+                verdict=rule.action,
+                reason=f"Matched policy '{rule.name}'",
+                public_reason=rule.public_reason or DEFAULT_PUBLIC_REASONS[rule.action],
+                policy_id=rule.id,
+            )
+
+    return Decision(
+        verdict=default,
+        reason="No policy matched; default applied",
+        public_reason=DEFAULT_PUBLIC_REASONS[default],
+    )
