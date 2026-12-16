@@ -60,6 +60,7 @@ export interface Policy {
   action: PolicyAction;
   priority: number;
   enabled: boolean;
+  public_reason: string;
 }
 
 // What the client sends when creating or updating: everything but the id.
