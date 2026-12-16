@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+Verdict = Literal["allow", "block", "require_approval", "redact"]
+
 class ToolCallRequest(BaseModel):
     session_id : str = Field(min_length=1,max_length=64)
     tool_name : str = Field(min_length=1,max_length=128)
@@ -17,7 +19,7 @@ class ToolCallResponse(BaseModel):
     session_id : str
     tool_name: str
     arguments: dict[str,Any]
-    verdict: Literal["allowed", "blocked", "pending_approval"]
+    verdict: Verdict
     reason: str | None
     requested_at : datetime
 
@@ -51,3 +53,9 @@ class PolicyCreate(BaseModel):
 class PolicyRead(PolicyCreate):
     model_config = ConfigDict(from_attributes=True)  # build from the ORM row
     id: int
+
+
+class ToolCallDecision(BaseModel):
+    id: int
+    verdict: Verdict
+    message: str | None
