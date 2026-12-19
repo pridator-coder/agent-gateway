@@ -84,3 +84,20 @@ class ApprovalResponse(BaseModel):
     result: dict[str, Any] | None
     error: str | None
     decided_at: datetime
+
+class ToolCallOutcome(BaseModel):
+    id: int
+    status: Literal["pending", "completed", "refused"]
+    message: str | None
+    result: dict[str, Any] | None
+    error: str | None
+
+
+class PendingApproval(BaseModel):
+    id: int  # the tool call's id: send this as tool_call_id to approve or deny
+    session_id: str
+    tool_name: str
+    arguments: dict[str, Any]
+    reason: str | None
+    policy_name: str | None
+    requested_at: datetime

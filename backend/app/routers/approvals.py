@@ -3,12 +3,42 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Approval, ToolCall
+from app.models import Approval, Policy, ToolCall
 from app.policy_engine import Decision
 from app.proxy import carry_out
-from app.schemas import ApprovalRequest, ApprovalResponse
+from app.schemas import ApprovalRequest, ApprovalResponse, PendingApproval
 
 router = APIRouter(prefix="/v1/approvals", tags=["approvals"])
+
+
+@router.get("/pending", response_model=list[PendingApproval])
+def list_pending(db: Session = Depends(get_db)) -> list[PendingApproval]:
+    """Held calls nobody has decided yet, oldest first, with what a reviewer needs."""
+    rows = (
+        db.query(ToolCall, Policy.name)
+        # LEFT JOIN approvals, then keep rows where no approval matched:
+        # "held calls that have no decision yet".
+        .outerjoin(Approval, Approval.tool_call_id == ToolCall.id)
+        # Also bring in the name of the policy that held the call.
+        # Outer join, because older rows have no matched_policy_id.
+        .outerjoin(Policy, Policy.id == ToolCall.matched_policy_id)
+        .filter(ToolCall.verdict == "require_approval", Approval.id.is_(None))
+        # Oldest first: a queue is served in the order requests arrived.
+        .order_by(ToolCall.requested_at.asc())
+        .all()
+    )
+    return [
+        PendingApproval(
+            id=call.id,
+            session_id=call.session_id,
+            tool_name=call.tool_name,
+            arguments=call.arguments,
+            reason=call.reason,
+            policy_name=policy_name,
+            requested_at=call.requested_at,
+        )
+        for call, policy_name in rows
+    ]
 
 
 @router.post("", response_model=ApprovalResponse, status_code=status.HTTP_201_CREATED)

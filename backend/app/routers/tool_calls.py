@@ -1,12 +1,13 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.enforcement import evaluate_call
-from app.models import ToolCall
+from app.models import Approval, ToolCall
+from app.outcomes import describe_outcome
 from app.proxy import carry_out
-from app.schemas import ToolCallDecision, ToolCallRequest, ToolCallResponse
+from app.schemas import ToolCallDecision, ToolCallOutcome, ToolCallRequest, ToolCallResponse
 
 router = APIRouter(prefix="/v1/tool-calls", tags=["tool-calls"])
 
@@ -58,3 +59,21 @@ def list_tool_calls(session_id: str | None = None, db: Session = Depends(get_db)
     if session_id is not None:
         query = query.filter(ToolCall.session_id == session_id)
     return query.order_by(ToolCall.requested_at.desc()).limit(100).all()
+
+
+@router.get("/{tool_call_id}/outcome", response_model=ToolCallOutcome)
+def get_outcome(tool_call_id: int, db: Session = Depends(get_db)) -> ToolCallOutcome:
+    """The endpoint the agent polls while a held call waits for a reviewer."""
+    call = db.get(ToolCall, tool_call_id)
+    if call is None:
+        raise HTTPException(status_code=404, detail="Tool call not found")
+    approval = db.query(Approval).filter(Approval.tool_call_id == call.id).one_or_none()
+
+    view = describe_outcome(call, approval)
+    return ToolCallOutcome(
+        id=call.id,
+        status=view.status,
+        message=view.message,
+        result=view.result,
+        error=view.error,
+    )
