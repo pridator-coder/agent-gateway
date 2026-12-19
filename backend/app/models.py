@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 
-from sqlalchemy import DateTime, Integer, String, ForeignKey, Text
+from sqlalchemy import DateTime, Integer, String, ForeignKey, Text, CheckConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -51,3 +51,24 @@ class Policy(Base):
     priority: Mapped[int] = mapped_column(Integer)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     public_reason: Mapped[str] = mapped_column(String(1024))
+
+class Approval(Base):
+    """A reviewer's (or the timeout's) final decision on a held call.
+
+    At most one row per tool call, written once. The unique constraint
+    on tool_call_id is what makes simultaneous decisions safe.
+    """
+
+    __tablename__ = "approvals"
+    __table_args__ = (
+        CheckConstraint("status IN ('approved', 'denied', 'expired')", name="ck_approvals_status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tool_call_id: Mapped[int] = mapped_column(ForeignKey("tool_calls.id"), unique=True)
+    status: Mapped[str] = mapped_column(String(16))
+    reviewer: Mapped[str | None] = mapped_column(String(100))
+    note: Mapped[str | None] = mapped_column(Text)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
