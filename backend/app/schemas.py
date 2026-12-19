@@ -22,6 +22,10 @@ class ToolCallResponse(BaseModel):
     verdict: Verdict
     reason: str | None
     requested_at : datetime
+    matched_policy_id : int | None
+    result: dict[str, Any] | None
+    error: str | None
+    resolved_at: datetime | None
 
     model_config = {"from_attributes": True}
 
@@ -59,3 +63,5 @@ class ToolCallDecision(BaseModel):
     id: int
     verdict: Verdict
     message: str | None
+    result: dict[str, Any] | None = None
+    error: str | None = None
