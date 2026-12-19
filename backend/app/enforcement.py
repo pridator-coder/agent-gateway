@@ -5,6 +5,7 @@ It loads the policies, gathers facts about the session, and hands
 plain values to decide(). Keeping the two apart is why the engine's
 tests never need a database.
 """
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import func
@@ -16,6 +17,9 @@ from app.policy_engine import Action, Decision, Rule, decide
 # What happens when no policy matches: "allow" is a denylist (everything
 # is permitted unless a policy catches it), "block" is an allowlist.
 DEFAULT_VERDICT: Action = "allow"
+
+# The window for session.calls_last_minute.
+RATE_WINDOW = timedelta(seconds=60)
 
 
 def load_rules(db: Session) -> list[Rule]:
@@ -38,14 +42,25 @@ def load_rules(db: Session) -> list[Rule]:
 
 def build_context(db: Session, session_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Everything a condition can refer to: args.* and session.*"""
-    previous_calls = (
-        db.query(func.count(ToolCall.id)).filter(ToolCall.session_id == session_id).scalar()
-    )
+    in_session = db.query(func.count(ToolCall.id)).filter(ToolCall.session_id == session_id)
+
+    previous_calls = in_session.scalar()
+
+    # A sliding window: calls in this session during the last 60 seconds.
+    # The cutoff uses the database's clock (now()) rather than Python's,
+    # so it's measured the same way requested_at is stamped.
+    # Blocked calls are rows too, so they count: an agent that keeps
+    # retrying stays blocked until it actually pauses.
+    recent_calls = in_session.filter(ToolCall.requested_at >= func.now() - RATE_WINDOW).scalar()
+
     return {
         "args": arguments,
-        # This call's number within its session: the first call is 1.
-        # A policy "session.call_count gt 20" blocks the 21st call onward.
-        "session": {"call_count": previous_calls + 1},
+        "session": {
+            # Both counts include the call being decided, so the first
+            # call is 1. "gt 10" blocks the 11th call onward.
+            "call_count": previous_calls + 1,
+            "calls_last_minute": recent_calls + 1,
+        },
     }
 
 
