@@ -1,24 +1,6 @@
-// export type Verdict = 'allowed' | 'blocked' | 'pending_approval'
-
-// export interface ToolCall {
-//   id: number
-//   session_id: string
-//   tool_name: string
-//   arguments: Record<string, unknown>
-//   verdict: Verdict
-//   reason: string | null
-//   requested_at: string
-// }
-
-// export interface ToolCallRequest {
-//   session_id: string
-//   tool_name: string
-//   arguments: Record<string, unknown>
-// }
-
 // Shapes the API sends and receives. Keep these in lockstep with your
 // Pydantic models: if a field is renamed on the backend, change it here
-// and let the compiler point at every screen that break****
+// and let the compiler point at every screen that break******
 export type Verdict = "allow" | "block" | "require_approval" | "redact";
 
 export interface ToolCall {
@@ -29,6 +11,10 @@ export interface ToolCall {
   verdict: Verdict;
   reason: string | null;
   requested_at: string; // ISO 8601 string; JSON has no date type
+  matched_policy_id: number | null;
+  result: Record<string, unknown> | null;
+  error: string | null;
+  resolved_at: string | null; // null while waiting for approval
 }
 
 export type PolicyAction = Verdict;
@@ -58,10 +44,46 @@ export interface Policy {
   tool_name: string; // "*" means any tool
   condition: Condition;
   action: PolicyAction;
+  // What the agent is told when this policy blocks or holds a call.
+  // Kept separate from the rule itself so the agent can't probe the
+  // exact conditions (the feedback-oracle problem). null = generic message.
+  public_reason: string | null;
   priority: number;
   enabled: boolean;
-  public_reason: string;
 }
 
 // What the client sends when creating or updating: everything but the id.
 export type PolicyInput = Omit<Policy, "id">;
+
+// --- Approvals ---------------------------------------------------------------
+
+// A held call nobody has decided yet, with what a reviewer needs to decide.
+export interface PendingApproval {
+  id: number; // the tool call's id
+  session_id: string;
+  tool_name: string;
+  arguments: Record<string, unknown>;
+  reason: string | null;
+  policy_name: string | null;
+  requested_at: string;
+}
+
+// What a reviewer sends
+export interface ApprovalInput {
+  tool_call_id: number;
+  decision: "approve" | "deny";
+  reviewer: string;
+  note: string | null;
+}
+
+// A decision as recorded.
+export interface Approval {
+  id: number;
+  tool_call_id: number;
+  status: "approved" | "denied" | "expired";
+  reviewer: string | null;
+  note: string | null;
+  result: Record<string, unknown> | null;
+  error: string | null;
+  decided_at: string;
+}
