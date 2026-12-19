@@ -65,3 +65,22 @@ class ToolCallDecision(BaseModel):
     message: str | None
     result: dict[str, Any] | None = None
     error: str | None = None
+
+class ApprovalRequest(BaseModel):
+    tool_call_id: int
+    decision: Literal["approve", "deny"]
+    reviewer: str = Field(min_length=1, max_length=100)
+    note: str | None = None
+
+
+class ApprovalResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    tool_call_id: int
+    status: Literal["approved", "denied", "expired"]
+    reviewer: str | None
+    note: str | None
+    result: dict[str, Any] | None
+    error: str | None
+    decided_at: datetime
