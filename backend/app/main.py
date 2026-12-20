@@ -2,8 +2,20 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routers import tool_calls, policies, approvals
+import asyncio
+from contextlib import asynccontextmanager
 
-app = FastAPI(title="Agent Security Gateway", version="0.1.0")
+from app.expiry import run_expiry_loop
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Everything before `yield` runs once at startup, everything after
+    # it runs once at shutdown.
+    sweeper = asyncio.create_task(run_expiry_loop())
+    yield
+    sweeper.cancel()
+
+app = FastAPI(title="Agent Security Gateway", lifespan=lifespan, version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
