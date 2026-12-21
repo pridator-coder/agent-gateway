@@ -16,12 +16,32 @@ from sqlalchemy.orm import Mapped, mapped_column
 def utcnow() -> datetime:
     return datetime.now(UTC)
 
+class AgentSession(Base):
+    """One run of an agent on one task. Named AgentSession, not Session,
+    because Session already means SQLAlchemy's database session."""
+
+    __tablename__ = "sessions"
+    __table_args__ = (
+        CheckConstraint("status IN ('active', 'completed', 'failed')", name="ck_sessions_status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    agent_name: Mapped[str] = mapped_column(String(100))
+    task: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), server_default="active")
+    user_id: Mapped[str | None] = mapped_column(String(100))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
 
 class ToolCall(Base):
     __tablename__ = "tool_calls"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    session_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    # session_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    session_id: Mapped[str] = mapped_column(
+        String(100), ForeignKey("sessions.id", name="fk_tool_calls_session_id"), index=True
+    )
     tool_name: Mapped[str] = mapped_column(String(128), nullable=False)
     arguments: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 

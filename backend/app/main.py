@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import tool_calls, policies, approvals, events
+from app.routers import tool_calls, policies, approvals, events, sessions
 import asyncio
 from contextlib import asynccontextmanager
 
@@ -31,6 +31,7 @@ app.include_router(tool_calls.router)
 app.include_router(policies.router)
 app.include_router(approvals.router)
 app.include_router(events.router)
+app.include_router(sessions.router)
 
 
 @app.get("/health")

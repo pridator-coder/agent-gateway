@@ -29,9 +29,10 @@ def post(path, body):
         return error.code, json.loads(error.read())
 
 
-# 1. Create a call that a policy holds for approval.
+# 1. Start a session, then make a call that a policy holds for approval.
+status, session = post("/v1/sessions", {"agent_name": "race-script", "task": "Race test"})
 status, held = post("/v1/tool-calls", {
-    "session_id": "sess_race",
+    "session_id": session["id"],
     "tool_name": "refund_payment",
     "arguments": {"amount": 7500, "customer_id": "cust_42"},
 })
@@ -66,3 +67,4 @@ for name in REVIEWERS:
 
 winners = [name for name, (code, _) in results.items() if code == 201]
 print(f"\n{len(winners)} decision recorded (winner: {', '.join(winners) or 'none'})")
+post(f"/v1/sessions/{session['id']}/end", {"status": "completed"})

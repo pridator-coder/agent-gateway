@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.database import get_db
 from app.enforcement import evaluate_call
 from app.events import broadcaster
-from app.models import Approval, ToolCall
+from app.models import AgentSession, Approval, ToolCall
 from app.outcomes import describe_outcome
 from app.proxy import carry_out
 from app.schemas import ToolCallDecision, ToolCallOutcome, ToolCallRequest, ToolCallResponse
@@ -22,6 +22,15 @@ def request_tool_call(
     payload: ToolCallRequest,
     db: Session = Depends(get_db),
 ) -> ToolCallDecision:
+    # 0. Every call belongs to a session that was started and hasn't ended.
+    #    Without this check, an unknown id would hit the foreign key and
+    #    come back as a confusing 500 instead of a clear 404.
+    session = db.get(AgentSession, payload.session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Unknown session. Start one with POST /v1/sessions.")
+    if session.status != "active":
+        raise HTTPException(status_code=409, detail=f"Session already {session.status}")
+
     # 1. Decide, before the new row exists, so counts don't include this call.
     decision = evaluate_call(db, payload.tool_name, payload.session_id, payload.arguments)
 

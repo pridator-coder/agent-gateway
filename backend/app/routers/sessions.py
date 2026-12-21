@@ -1,0 +1,49 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import AgentSession
+from app.schemas import SessionCreate, SessionEnd, SessionResponse
+
+router = APIRouter(prefix="/v1/sessions", tags=["sessions"])
+
+
+@router.post("", response_model=SessionResponse, status_code=status.HTTP_201_CREATED)
+def start_session(payload: SessionCreate, db: Session = Depends(get_db)) -> AgentSession:
+    """An agent calls this once, before its first tool call."""
+    session = AgentSession(
+        # The gateway picks the id, so two agents can never collide on one.
+        id=f"sess_{uuid.uuid4().hex[:12]}",
+        agent_name=payload.agent_name,
+        task=payload.task,
+    )
+    db.add(session)
+    db.commit()
+    db.refresh(session)
+    return session
+
+
+@router.get("/{session_id}", response_model=SessionResponse)
+def get_session(session_id: str, db: Session = Depends(get_db)) -> AgentSession:
+    session = db.get(AgentSession, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return session
+
+
+@router.post("/{session_id}/end", response_model=SessionResponse)
+def end_session(session_id: str, payload: SessionEnd, db: Session = Depends(get_db)) -> AgentSession:
+    """An agent calls this once, when its task is done or has failed."""
+    session = db.get(AgentSession, session_id, with_for_update=True)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if session.status != "active":
+        raise HTTPException(status_code=409, detail=f"Session already {session.status}")
+    session.status = payload.status
+    session.ended_at = func.now()
+    db.commit()
+    db.refresh(session)
+    return session

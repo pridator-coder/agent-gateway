@@ -109,3 +109,24 @@ class PendingApproval(BaseModel):
     policy_name: str | None
     requested_at: datetime
 
+SessionStatus = Literal["active", "completed", "failed"]
+
+
+class SessionCreate(BaseModel):
+    agent_name: str = Field(min_length=1, max_length=100)
+    task: str | None = None
+
+
+class SessionEnd(BaseModel):
+    status: Literal["completed", "failed"]
+
+
+class SessionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    agent_name: str
+    task: str | None
+    status: SessionStatus
+    started_at: datetime
+    ended_at: datetime | None
