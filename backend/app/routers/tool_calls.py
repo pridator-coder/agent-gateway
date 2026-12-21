@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.enforcement import evaluate_call
@@ -55,7 +55,9 @@ def request_tool_call(
 
 @router.get("", response_model=list[ToolCallResponse])
 def list_tool_calls(session_id: str | None = None, db: Session = Depends(get_db)) -> list[ToolCall]:
-    query = db.query(ToolCall)
+    # selectinload fetches every listed call's approval in one extra query,
+    # instead of one query per call (the "N+1" problem).
+    query = db.query(ToolCall).options(selectinload(ToolCall.approval))
     if session_id is not None:
         query = query.filter(ToolCall.session_id == session_id)
     return query.order_by(ToolCall.requested_at.desc()).limit(100).all()

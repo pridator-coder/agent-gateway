@@ -13,6 +13,12 @@ class ToolCallRequest(BaseModel):
     tool_name : str = Field(min_length=1,max_length=128)
     arguments: dict[str, Any] = Field(default_factory=dict)
 
+class ApprovalSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    status: Literal["approved", "denied", "expired"]
+    reviewer: str | None
+    decided_at: datetime
 
 class ToolCallResponse(BaseModel):
     id: int
@@ -26,6 +32,7 @@ class ToolCallResponse(BaseModel):
     result: dict[str, Any] | None
     error: str | None
     resolved_at: datetime | None
+    approval: ApprovalSummary | None
 
     model_config = {"from_attributes": True}
 
@@ -101,3 +108,4 @@ class PendingApproval(BaseModel):
     reason: str | None
     policy_name: str | None
     requested_at: datetime
+

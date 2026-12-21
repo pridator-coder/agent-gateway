@@ -4,7 +4,7 @@ from typing import Any
 
 from sqlalchemy import DateTime, Integer, String, ForeignKey, Text, CheckConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -31,12 +31,17 @@ class ToolCall(Base):
     requested_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, index=True
     )
+    
     matched_policy_id: Mapped[int | None] = mapped_column(
         ForeignKey("policies.id", ondelete="SET NULL", name="fk_tool_calls_matched_policy_id")
     )
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(Text)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The decision on this call, if it was held and someone (or the timeout)
+    # decided. Not a column: SQLAlchemy finds it through approvals.tool_call_id.
+    approval: Mapped["Approval | None"] = relationship()
+
 
 
 
