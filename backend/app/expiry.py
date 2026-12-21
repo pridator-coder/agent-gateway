@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
+from app.events import broadcaster
 from app.models import Approval, ToolCall
 
 # Uvicorn only prints its own loggers, so borrow its main one for now.
@@ -21,7 +22,7 @@ from app.models import Approval, ToolCall
 logger = logging.getLogger("uvicorn.error")
 
 # How long a held call waits for a reviewer before it's refused.
-APPROVAL_TIMEOUT = timedelta(minutes=1)
+APPROVAL_TIMEOUT = timedelta(minutes=15)
 
 # How often the background loop checks.
 SWEEP_INTERVAL_SECONDS = 30
@@ -59,6 +60,9 @@ def expire_overdue(db: Session) -> int:
         # Nothing is lost: the overdue calls are picked up next sweep.
         db.rollback()
         return 0
+
+    for call in overdue:
+        broadcaster.publish({"type": "approval.decided", "tool_call_id": call.id, "status":"expired"})
     return len(overdue)
 
 
@@ -74,10 +78,10 @@ async def run_expiry_loop() -> None:
         try:
             # The database work is ordinary blocking code, so it runs in a
             # worker thread. Running it directly here would freeze every
-            # other request while the sweep run*****************
+            # other request while the sweep runs.
             expired = await asyncio.to_thread(_sweep_once)
             if expired:
-                logger.info("Expired %d held call(s)", expired)
+                logger.info("Expired %d held call(s)",expired)
         except Exception:
             # A failed sweep (say, the database restarting) must not end
             # the loop, or timeouts would silently stop for good.

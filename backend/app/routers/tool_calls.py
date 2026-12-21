@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.enforcement import evaluate_call
+from app.events import broadcaster
 from app.models import Approval, ToolCall
 from app.outcomes import describe_outcome
 from app.proxy import carry_out
@@ -42,6 +43,8 @@ def request_tool_call(
     db.add(call)
     db.commit()
     db.refresh(call)
+    # Only after the commit: a dashboard that re-fetches must find the row.
+    broadcaster.publish({"type": "tool_call.created", "id": call.id})
 
     # 4. The agent gets the outcome, never the internal reason or error detail.
     return ToolCallDecision(

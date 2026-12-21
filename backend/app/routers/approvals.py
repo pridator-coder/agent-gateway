@@ -3,6 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.events import broadcaster
 from app.models import Approval, Policy, ToolCall
 from app.policy_engine import Decision
 from app.proxy import carry_out
@@ -96,4 +97,5 @@ def decide_approval(payload: ApprovalRequest, db: Session = Depends(get_db)) -> 
         db.rollback()
         raise HTTPException(status_code=409, detail="This call was already decided")
     db.refresh(approval)
+    broadcaster.publish({"type": "approval.decided", "tool_call_id": call.id, "status": approval.status})
     return approval
