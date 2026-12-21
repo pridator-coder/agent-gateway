@@ -15,6 +15,13 @@ export interface ToolCall {
   result: Record<string, unknown> | null;
   error: string | null;
   resolved_at: string | null; // null while waiting for approval
+  approval: ApprovalSummary | null; // set once a held call is decided
+}
+
+export interface ApprovalSummary {
+  status: "approved" | "denied" | "expired";
+  reviewer: string | null; // null when the timeout decided
+  decided_at: string;
 }
 
 export type PolicyAction = Verdict;
@@ -32,7 +39,7 @@ export interface Clause {
 }
 
 // Swap this for the condition format you settled on in days 1–2.
-// One level of all/any is deliberately all the UI support*****
+// One level of all/any is deliberately all the UI support*****p
 export interface Condition {
   match: "all" | "any";
   clauses: Clause[];
@@ -68,7 +75,7 @@ export interface PendingApproval {
   requested_at: string;
 }
 
-// What a reviewer sends
+// What a reviewer send*****
 export interface ApprovalInput {
   tool_call_id: number;
   decision: "approve" | "deny";
@@ -87,3 +94,13 @@ export interface Approval {
   error: string | null;
   decided_at: string;
 }
+
+// --- Live events ---------------------------------------------------------------
+
+// What /v1/events sends. Each says *what* changed; the dashboard re-fetches
+// the data itself. A union with a shared `type` field lets TypeScript know
+// which other field****ist once you've checked `type`.
+export type LiveEvent =
+  | { type: "connected" }
+  | { type: "tool_call.created"; id: number }
+  | { type: "approval.decided"; tool_call_id: number; status: Approval["status"] };

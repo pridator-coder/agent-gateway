@@ -1,6 +1,5 @@
 import type { Approval, ApprovalInput, PendingApproval, Policy, PolicyInput, ToolCall } from "./types";
-
-const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+export const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 // fetch() only rejects on network failure. A 404 or 422 "succeeds", so
 // without this check the UI would try to render an error body as data.
@@ -45,7 +44,7 @@ function query(params: Record<string, string | undefined>) {
   );
   return entries.length ? `?${new URLSearchParams(entries)}` : "";
 }
-  export const api = {
+export const api = {
   listToolCalls: (sessionId?: string) =>
     request<ToolCall[]>(`/v1/tool-calls${query({ session_id: sessionId })}`),
 

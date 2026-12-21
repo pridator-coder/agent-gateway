@@ -1,10 +1,16 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./client";
-import type { PolicyInput } from "./types";
+import { useEffect, useState } from "react";
+import { api, BASE_URL } from "./client";
+import type { LiveEvent, PolicyInput } from "./types";
+
+// Live events (useLiveEvents, below) refresh the screens the moment
+// something changes. This slower poll is only a backstop, in case an
+// event is ever missed.
+const BACKSTOP_INTERVAL = 30_000;
 
 // Query keys are the cache's addresses. Defining them in one place means
 // a mutation can invalidate exactly the right entries.
-// Keys match by prefix: invalidating ["policies"] also hits ["policies,3].
+// Keys match by prefix: invalidating ["policies"] also hits ["policies",3]
 export const keys = {
   toolCalls: (sessionId?: string) => ["tool-calls", { sessionId }] as const,
   policies: ["policies"] as const,
@@ -16,11 +22,10 @@ export function useToolCalls(sessionId?: string, options?: { live?: boolean }) {
   return useQuery({
     queryKey: keys.toolCalls(sessionId),
     queryFn: () => api.listToolCalls(sessionId),
-    // Polling stands in for the SSE stream until days 11–14.
-    refetchInterval: options?.live ? 3000 : false,
+    refetchInterval: options?.live ? BACKSTOP_INTERVAL : false,
   });
-} 
- 
+}
+
 export function usePolicies() {
   return useQuery({ queryKey: keys.policies, queryFn: api.listPolicies });
 }
@@ -43,12 +48,12 @@ export function useSavePolicy() {
 }
 
 // Used by both the approvals page and the nav badge. Two components asking
-// for the same key share one cache entry and one request every 3 seconds.
+// for the same key share one cache entry and one request.
 export function usePendingApprovals() {
   return useQuery({
     queryKey: keys.pendingApprovals,
     queryFn: api.listPendingApprovals,
-    refetchInterval: 3000,
+    refetchInterval: BACKSTOP_INTERVAL,
   });
 }
 
@@ -56,11 +61,55 @@ export function useDecideApproval() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: api.decideApproval,
-    // Only on success. After a 409 ("already decided"), the card stays a few
-    // seconds so the reviewer can read why, then the next poll removes it.
+    // Only on success. A 409 means someone else decided first; their
+    // decision's live event refreshes the queue and removes the card.
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["approvals"] });
       queryClient.invalidateQueries({ queryKey: ["tool-calls"] });
     },
   });
+}
+
+// Opens one SSE connection for as long as the component using it is on
+// screen (the Layout, so: as long as the tab is open), and turns each
+// event into a cache invalidation. Returns whether the stream is up.
+export function useLiveEvents() {
+  const queryClient = useQueryClient();
+  const [connected, setConnected] = useState(false);
+
+  // This is what effects are for: keeping React in sync with something
+  // outside it, here a network connection. The cleanup closes it.
+  useEffect(() => {
+    const source = new EventSource(`${BASE_URL}/v1/events`);
+
+    source.onopen = () => setConnected(true);
+    // EventSource reconnects by itself after an error, so there's nothing
+    // to do here except show that we're offline in the meantime.
+    source.onerror = () => setConnected(false);
+
+    source.onmessage = (message) => {
+      const event = JSON.parse(message.data) as LiveEvent;
+      switch (event.type) {
+        case "connected":
+          // A fresh connection (first load, or after the server restarted).
+          // Events sent while we were disconnected are lost, so refresh
+          // everything once to catch up.
+          queryClient.invalidateQueries();
+          break;
+        case "tool_call.created":
+          // The new call might also be held, so the queue may have grown.
+          queryClient.invalidateQueries({ queryKey: ["tool-calls"] });
+          queryClient.invalidateQueries({ queryKey: ["approvals"] });
+          break;
+        case "approval.decided":
+          queryClient.invalidateQueries({ queryKey: ["approvals"] });
+          queryClient.invalidateQueries({ queryKey: ["tool-calls"] });
+          break;
+      }
+    };
+
+    return () => source.close();
+  }, [queryClient]);
+
+  return connected;
 }

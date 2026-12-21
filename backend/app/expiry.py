@@ -22,7 +22,7 @@ from app.models import Approval, ToolCall
 logger = logging.getLogger("uvicorn.error")
 
 # How long a held call waits for a reviewer before it's refused.
-APPROVAL_TIMEOUT = timedelta(minutes=15)
+APPROVAL_TIMEOUT = timedelta(minutes=1)
 
 # How often the background loop checks.
 SWEEP_INTERVAL_SECONDS = 30
