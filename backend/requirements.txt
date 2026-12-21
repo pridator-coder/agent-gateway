@@ -3,6 +3,7 @@ alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
+attrs==26.1.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
 click==8.5.1
@@ -24,6 +25,8 @@ httpx2==2.18.1
 idna==3.22
 iniconfig==2.3.1
 Jinja2==3.1.6
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
 Mako==1.4.3
 markdown-it-py==4.3.0
 MarkupSafe==3.0.4
@@ -51,10 +54,12 @@ pytest==9.2.0
 python-dotenv==1.2.4
 python-multipart==0.0.34
 PyYAML==6.0.4
+referencing==0.37.0
 requests==2.34.2
 rich==15.0.0
 rich-toolkit==0.20.6
 rignore==0.8.1
+rpds-py==2026.9.1
 sentry-sdk==3.1.0
 shellingham==1.5.4
 SQLAlchemy==2.1.10

@@ -16,7 +16,7 @@ const labels: Record<Verdict, string> = {
 
 // Once a held call is decided, the decision is what matters to a reader.
 const approvalStyles: Record<ApprovalSummary["status"], string> = {
-  approved: "bg-green-100 text-green-800",
+  approved: "bg-emerald-100 text-emerald-900 ring-1 ring-emerald-400",
   denied: "bg-red-100 text-red-800",
   expired: "bg-zinc-200 text-zinc-700",
 };

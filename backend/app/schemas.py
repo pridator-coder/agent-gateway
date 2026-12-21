@@ -130,3 +130,12 @@ class SessionResponse(BaseModel):
     status: SessionStatus
     started_at: datetime
     ended_at: datetime | None
+
+class ToolResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    description: str
+    args_schema: dict[str, Any]
+    risk_level: Literal["low", "medium", "high"]
+    enabled: bool

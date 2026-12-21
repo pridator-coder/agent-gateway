@@ -5,9 +5,10 @@ from sqlalchemy.orm import Session, selectinload
 from app.database import get_db
 from app.enforcement import evaluate_call
 from app.events import broadcaster
-from app.models import AgentSession, Approval, ToolCall
+from app.models import AgentSession, Approval, Tool, ToolCall
 from app.outcomes import describe_outcome
 from app.proxy import carry_out
+from app.registry import check_call, spec_from_row
 from app.schemas import ToolCallDecision, ToolCallOutcome, ToolCallRequest, ToolCallResponse
 
 router = APIRouter(prefix="/v1/tool-calls", tags=["tool-calls"])
@@ -31,13 +32,19 @@ def request_tool_call(
     if session.status != "active":
         raise HTTPException(status_code=409, detail=f"Session already {session.status}")
 
-    # 1. Decide, before the new row exists, so counts don't include this call.
-    decision = evaluate_call(db, payload.tool_name, payload.session_id, payload.arguments)
+    # 1. Is this a tool we offer, switched on, with valid arguments?
+    #    If not, refuse here, before any policy runs.
+    tool = db.query(Tool).filter(Tool.name == payload.tool_name).one_or_none()
+    refusal = check_call(spec_from_row(tool), payload.tool_name, payload.arguments)
 
-    # 2. Act on the decision: run the tool or not, mask the result if told to.
+    # 2. Otherwise the policies decide. This runs before the new row exists,
+    #    so session counts don't include this call.
+    decision = refusal or evaluate_call(db, payload.tool_name, payload.session_id, payload.arguments)
+
+    # 3. Act on the decision: run the tool or not, mask the result if told to.
     outcome = carry_out(decision, payload.tool_name, payload.arguments)
 
-    # 3. Record everything in one row, written once and never updated.
+    # 4. Record everything in one row, written once and never updated.
     call = ToolCall(
         session_id=payload.session_id,
         tool_name=payload.tool_name,
@@ -55,7 +62,7 @@ def request_tool_call(
     # Only after the commit: a dashboard that re-fetches must find the row.
     broadcaster.publish({"type": "tool_call.created", "id": call.id})
 
-    # 4. The agent gets the outcome, never the internal reason or error detail.
+    # 5. The agent gets the outcome, never the internal reason or error detail.
     return ToolCallDecision(
         id=call.id,
         verdict=decision.verdict,

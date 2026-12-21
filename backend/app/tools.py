@@ -5,8 +5,9 @@ runs them only after the policy engine allows it. They return made-up
 data, which is all the demo needs. Swapping one for a real API call
 later changes nothing else in the system.
 
-TOOLS doubles as a list of everything that can run at all: a tool name
-that isn't in it can never execute, whatever the policies say.
+What each tool *is* (its description and argument schema) lives in
+tool_catalog.py and the tools table. This file only holds what each
+tool *does*. A test checks the two lists name the same tools.
 """
 from collections.abc import Callable
 from typing import Any
@@ -15,19 +16,38 @@ ToolResult = dict[str, Any]
 
 
 class UnknownToolError(Exception):
-    """The agent asked for a tool the gateway doesn't have."""
+    """The agent asked for a tool the gateway can't run."""
 
 
-def refund_payment(args: dict[str, Any]) -> ToolResult:
-    return {
-        "status": "refunded",
-        "customer_id": args.get("customer_id"),
-        "amount": args.get("amount"),
-    }
+_CUSTOMERS = {
+    "cust_42": {"name": "Jane Doe", "plan": "premium", "email": "jane@example.com"},
+    "cust_43": {"name": "Raj Mehta", "plan": "basic", "email": "raj@example.in"},
+}
 
 
-def send_email(args: dict[str, Any]) -> ToolResult:
-    return {"status": "sent", "to": args.get("to"), "subject": args.get("subject", "")}
+def search_tickets(args: dict[str, Any]) -> ToolResult:
+    tickets = [
+        {"ticket_id": "T-1001", "customer_id": "cust_42", "status": "open",
+         "subject": "Order arrived damaged, requesting refund of 7500"},
+        {"ticket_id": "T-1002", "customer_id": "cust_43", "status": "closed",
+         "subject": "Question about invoice"},
+    ]
+    query = args.get("query", "").lower()
+    status = args.get("status", "any")
+    matches = [
+        t for t in tickets
+        if any(word in t["subject"].lower() for word in query.split())
+        and (status == "any" or t["status"] == status)
+    ]
+    return {"tickets": matches}
+
+
+def lookup_customer(args: dict[str, Any]) -> ToolResult:
+    customer_id = args.get("customer_id")
+    customer = _CUSTOMERS.get(customer_id)
+    if customer is None:
+        return {"found": False, "customer_id": customer_id}
+    return {"found": True, "customer_id": customer_id, **customer}
 
 
 def query_database(args: dict[str, Any]) -> ToolResult:
@@ -44,14 +64,28 @@ def query_database(args: dict[str, Any]) -> ToolResult:
     }
 
 
+def send_email(args: dict[str, Any]) -> ToolResult:
+    return {"status": "sent", "to": args.get("to"), "subject": args.get("subject", "")}
+
+
+def refund_payment(args: dict[str, Any]) -> ToolResult:
+    return {
+        "status": "refunded",
+        "customer_id": args.get("customer_id"),
+        "amount": args.get("amount"),
+    }
+
+
 def delete_record(args: dict[str, Any]) -> ToolResult:
     return {"status": "deleted", "record_id": args.get("record_id")}
 
 
 TOOLS: dict[str, Callable[[dict[str, Any]], ToolResult]] = {
-    "refund_payment": refund_payment,
-    "send_email": send_email,
+    "search_tickets": search_tickets,
+    "lookup_customer": lookup_customer,
     "query_database": query_database,
+    "send_email": send_email,
+    "refund_payment": refund_payment,
     "delete_record": delete_record,
 }
 
