@@ -1,4 +1,5 @@
 import logging
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
@@ -73,6 +74,7 @@ def decide_approval(payload: ApprovalRequest, db: Session = Depends(get_db)) -> 
 
     # 3. Only now, as the one request allowed through, run the tool.
     if payload.decision == "approve":
+        started = time.perf_counter()
         outcome = carry_out(
             Decision(verdict="allow", reason=f"Approved by {payload.reviewer}", public_reason=None),
             call.tool_name,
@@ -85,6 +87,7 @@ def decide_approval(payload: ApprovalRequest, db: Session = Depends(get_db)) -> 
             note=payload.note,
             result=outcome.result,
             error=outcome.error,
+            tool_ms=round((time.perf_counter() - started) * 1000, 2),
         )
     else:
         approval = Approval(

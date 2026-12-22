@@ -49,6 +49,9 @@ def end_session(session_id: str, payload: SessionEnd, db: Session = Depends(get_
         raise HTTPException(status_code=409, detail=f"Session already {session.status}")
     session.status = payload.status
     session.ended_at = func.now()
+    if payload.usage:
+        session.input_tokens = payload.usage.input_tokens
+        session.output_tokens = payload.usage.output_tokens
     db.commit()
     db.refresh(session)
     broadcaster.publish({"type": "session.updated", "id": session.id})

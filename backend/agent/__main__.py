@@ -14,7 +14,7 @@ import sys
 from langchain_core.messages import HumanMessage
 
 from agent.gateway import Gateway
-from agent.graph import build_graph
+from agent.graph import build_graph, turn_usage
 from agent.model import load_model
 from agent.scenarios import SCENARIOS
 
@@ -56,6 +56,7 @@ def main() -> None:
     print(f"Task: {task}\n")
 
     status = "failed"
+    usage = None
     try:
         graph = build_graph(model, gateway, session_id, log=print)
         final = graph.invoke(
@@ -66,13 +67,17 @@ def main() -> None:
         print(f"\nAgent: {messages[-1].content}")
 
         # Real models report token use; the scripted one reports none.
-        tokens = sum((m.usage_metadata or {}).get("total_tokens", 0) for m in messages if hasattr(m, "usage_metadata"))
-        if tokens:
-            print(f"Tokens used: {tokens}")
+        turns = [u for u in (turn_usage(m) for m in messages) if u]
+        if turns:
+            usage = {
+                "input_tokens": sum(u["input_tokens"] for u in turns),
+                "output_tokens": sum(u["output_tokens"] for u in turns),
+            }
+            print(f"Tokens used: {usage['input_tokens']} in, {usage['output_tokens']} out")
         status = "completed"
     finally:
         # Ends the session even if something above crashed, as "failed".
-        gateway.end_session(session_id, status)
+        gateway.end_session(session_id, status, usage)
         print(f"Session {status}.")
 
 

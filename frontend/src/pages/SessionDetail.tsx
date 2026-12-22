@@ -67,6 +67,9 @@ function SessionHeader({ session, callCount }: { session: AgentSession; callCoun
       <p className="mt-1 text-sm text-zinc-500">
         {session.agent_name} · started {dateTime.format(new Date(session.started_at))} · {callCount}{" "}
         {callCount === 1 ? "call" : "calls"}
+        {session.input_tokens !== null && session.output_tokens !== null && (
+          <> · {session.input_tokens.toLocaleString()} tokens in, {session.output_tokens.toLocaleString()} out</>
+        )}
       </p>
       {session.task && (
         <blockquote className="mt-4 rounded border-l-4 border-zinc-300 bg-zinc-50 px-4 py-3">
@@ -105,7 +108,7 @@ function TrailEntry({ call, step }: { call: ToolCall; step: number }) {
 
       {approval && (
         <p className="mt-1 text-sm text-zinc-600">
-          {approval.status ==="expired"
+          {approval.status === "expired"
             ? "Nobody decided in time, so it expired"
             : `${approval.status === "approved" ? "Approved" : "Denied"} by ${approval.reviewer}`}{" "}
           at {clock.format(new Date(approval.decided_at))}
@@ -115,6 +118,8 @@ function TrailEntry({ call, step }: { call: ToolCall; step: number }) {
 
       {error && <p className="mt-2 text-sm text-red-700">Tool error: {error}</p>}
 
+      <CallMetrics call={call} />
+
       {result && (
         <details className="mt-2 text-sm">
           <summary className="cursor-pointer text-zinc-600">Result</summary>
@@ -122,5 +127,30 @@ function TrailEntry({ call, step }: { call: ToolCall; step: number }) {
         </details>
       )}
     </li>
+  );
+}
+
+// The small print under each call: how long it took, what it cost, and the
+// id that finds it in the gateway's logs.
+function CallMetrics({ call }: { call: ToolCall }) {
+  const toolMs = call.tool_ms ?? call.approval?.tool_ms ?? null;
+  const parts: string[] = [];
+  if (call.decision_ms !== null) parts.push(`decided in ${call.decision_ms.toFixed(1)} ms`);
+  if (toolMs !== null) parts.push(`tool ran in ${toolMs.toFixed(1)} ms`);
+  if (call.input_tokens !== null && call.output_tokens !== null) {
+    parts.push(`${call.input_tokens.toLocaleString()} tokens in, ${call.output_tokens.toLocaleString()} out`);
+  }
+
+  if (parts.length === 0 && !call.request_id) return null;
+  return (
+    <p className="mt-2 text-xs text-zinc-500">
+      {parts.join(" · ")}
+      {call.request_id && (
+        <>
+          {parts.length > 0 && " · "}
+          request <span className="font-mono">{call.request_id}</span>
+        </>
+      )}
+    </p>
   );
 }

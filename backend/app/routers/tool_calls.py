@@ -1,4 +1,5 @@
 import logging
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
@@ -7,6 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.database import get_db
 from app.enforcement import evaluate_call
 from app.events import broadcaster
+from app.logging_config import request_id_var
 from app.models import AgentSession, Approval, Tool, ToolCall
 from app.outcomes import describe_outcome
 from app.proxy import carry_out
@@ -35,6 +37,8 @@ def request_tool_call(
     if session.status != "active":
         raise HTTPException(status_code=409, detail=f"Session already {session.status}")
 
+    started = time.perf_counter()
+
     # 1. Is this a tool we offer, switched on, with valid arguments?
     #    If not, refuse here, before any policy runs.
     tool = db.query(Tool).filter(Tool.name == payload.tool_name).one_or_none()
@@ -46,8 +50,12 @@ def request_tool_call(
         db, payload.tool_name, payload.session_id, payload.arguments, risk_level=tool.risk_level
     )
 
+    decided = time.perf_counter()
+
     # 3. Act on the decision: run the tool or not, mask the result if told to.
     outcome = carry_out(decision, payload.tool_name, payload.arguments)
+    finished = time.perf_counter()
+    tool_ran = decision.verdict in ("allow", "redact")
 
     # 4. Record everything in one row, written once and never updated.
     call = ToolCall(
@@ -60,6 +68,11 @@ def request_tool_call(
         result=outcome.result,
         error=outcome.error,
         resolved_at=func.now() if outcome.resolved else None,
+        request_id=request_id_var.get(),
+        decision_ms=round((decided - started) * 1000, 2),
+        tool_ms=round((finished - decided) * 1000, 2) if tool_ran else None,
+        input_tokens=payload.usage.input_tokens if payload.usage else None,
+        output_tokens=payload.usage.output_tokens if payload.usage else None,
     )
     db.add(call)
     db.commit()
@@ -75,6 +88,8 @@ def request_tool_call(
             "verdict": call.verdict,
             "policy_id": call.matched_policy_id,
             "tool_error": call.error,
+            "decision_ms": call.decision_ms,
+            "tool_ms": call.tool_ms,
         },
     )
 

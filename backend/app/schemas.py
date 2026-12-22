@@ -8,10 +8,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 Verdict = Literal["allow", "block", "require_approval", "redact"]
 
+class Usage(BaseModel):
+    """Tokens a model used, as reported by the agent."""
+
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+
+
 class ToolCallRequest(BaseModel):
     session_id : str = Field(min_length=1,max_length=64)
     tool_name : str = Field(min_length=1,max_length=128)
     arguments: dict[str, Any] = Field(default_factory=dict)
+    usage: Usage | None = None  # the model turn that produced this call
 
 class ApprovalSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -21,6 +29,7 @@ class ApprovalSummary(BaseModel):
     note: str | None
     result: dict[str,Any] | None #An approved call's result lives here
     error: str | None
+    tool_ms: float | None
     decided_at: datetime
 
 class ToolCallResponse(BaseModel):
@@ -36,6 +45,11 @@ class ToolCallResponse(BaseModel):
     error: str | None
     resolved_at: datetime | None
     approval: ApprovalSummary | None
+    request_id: str | None
+    decision_ms: float | None
+    tool_ms: float | None
+    input_tokens: int | None
+    output_tokens: int | None
 
     model_config = {"from_attributes": True}
 
@@ -121,6 +135,7 @@ class SessionCreate(BaseModel):
 
 
 class SessionEnd(BaseModel):
+    usage: Usage | None = None  # every model turn in the session, added up
     status: Literal["completed", "failed"]
 
 
@@ -131,6 +146,8 @@ class SessionResponse(BaseModel):
     agent_name: str
     task: str | None
     status: SessionStatus
+    input_tokens: int  | None
+    output_tokens: int | None
     started_at: datetime
     ended_at: datetime | None
 

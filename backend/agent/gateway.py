@@ -37,8 +37,8 @@ class Gateway:
         response.raise_for_status()
         return response.json()["id"]
 
-    def end_session(self, session_id: str, status: str) -> None:
-        self._http.post(f"/v1/sessions/{session_id}/end", json={"status": status})
+    def end_session(self, session_id: str, status: str, usage: dict[str, int] | None = None) -> None:
+        self._http.post(f"/v1/sessions/{session_id}/end", json={"status": status, "usage": usage})
 
     # --- tools ----------------------------------------------------------------
 
@@ -60,7 +60,9 @@ class Gateway:
             if tool["enabled"]
         ]
 
-    def request(self, session_id: str, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    def request(
+        self, session_id: str, tool_name: str, arguments: dict[str, Any], usage: dict[str, int] | None = None
+    ) -> dict[str, Any]:
         """Send one tool call and return the gateway's immediate answer.
 
         The agent picks the request id and sends it as X-Request-ID, so the
@@ -70,7 +72,7 @@ class Gateway:
         request_id = uuid.uuid4().hex
         response = self._http.post(
             "/v1/tool-calls",
-            json={"session_id": session_id, "tool_name": tool_name, "arguments": arguments},
+            json={"session_id": session_id, "tool_name": tool_name, "arguments": arguments, "usage": usage},
             headers={"X-Request-ID": request_id},
         )
         response.raise_for_status()
@@ -83,8 +85,10 @@ class Gateway:
             json={"tool_call_id": tool_call_id, "decision": decision, "reviewer": reviewer, "note": note},
         ).raise_for_status()
 
-    def call_tool(self, session_id: str, tool_name: str, arguments: dict[str, Any], on_wait=None) -> ToolOutcome:
-        decision = self.request(session_id, tool_name, arguments)
+    def call_tool(
+        self, session_id: str, tool_name: str, arguments: dict[str, Any], on_wait=None, usage: dict[str, int] | None = None
+    ) -> ToolOutcome:
+        decision = self.request(session_id, tool_name, arguments, usage)
         verdict = decision["verdict"]
         request_id = decision["request_id"]
 

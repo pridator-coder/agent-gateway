@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 
-from sqlalchemy import DateTime, Integer, String, ForeignKey, Text, CheckConstraint, func, true
+from sqlalchemy import DateTime, Integer, String, ForeignKey, Text, CheckConstraint, func, true, Float
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -32,6 +32,10 @@ class AgentSession(Base):
     user_id: Mapped[str | None] = mapped_column(String(100))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+        # Reported by the agent when it ends the session: every model turn's
+    # tokens, including the final answer, which made no tool call.
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
 
 
 class ToolCall(Base):
@@ -49,7 +53,7 @@ class ToolCall(Base):
     reason: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
     requested_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+        DateTime(timezone=True), server_default=func.now(), index=True
     )
     
     matched_policy_id: Mapped[int | None] = mapped_column(
@@ -58,6 +62,16 @@ class ToolCall(Base):
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(Text)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+     # The X-Request-ID of the call, to find its log lines.
+    request_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    # How long the gateway spent deciding (registry check and policies),
+    # and running the tool. tool_ms is empty when the tool didn't run.
+    decision_ms: Mapped[float | None] = mapped_column(Float)
+    tool_ms: Mapped[float | None] = mapped_column(Float)
+    # The tokens of the model turn that produced this call, as reported by
+    # the agent. Empty for the scripted model, which reports none.
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
     # The decision on this call, if it was held and someone (or the timeout)
     # decided. Not a column: SQLAlchemy finds it through approvals.tool_call_id.
     approval: Mapped["Approval | None"] = relationship()
@@ -96,6 +110,7 @@ class Approval(Base):
     note: Mapped[str | None] = mapped_column(Text)
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(Text)
+    tool_ms: Mapped[float | None] = mapped_column(Float)  # an approved call runs at decision time
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 class Tool(Base):

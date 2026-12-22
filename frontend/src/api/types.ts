@@ -16,6 +16,11 @@ export interface ToolCall {
   error: string | null;
   resolved_at: string | null; // null while waiting for approval
   approval: ApprovalSummary | null; // set once a held call is decided
+  request_id: string | null; // the X-Request-ID: find this call in the logs
+  decision_ms: number | null; // gateway time spent deciding
+  tool_ms: number | null; // time the tool took; null if it didn't run
+  input_tokens: number | null; // the model turn that produced this call
+  output_tokens: number | null;
 }
 
 export interface ApprovalSummary {
@@ -24,10 +29,11 @@ export interface ApprovalSummary {
   note: string | null;
   result: Record<string, unknown> | null; // an approved call's result lives here
   error: string | null;
+  tool_ms: number | null;
   decided_at: string;
 }
 
-// --- Session------------------------------------------------
+// --- Session------------------------
 export interface AgentSession {
   id: string;
   agent_name: string;
@@ -35,6 +41,8 @@ export interface AgentSession {
   status: "active" | "completed" | "failed";
   started_at: string;
   ended_at: string | null;
+  input_tokens: number | null; // every model turn, reported when the session ends
+  output_tokens: number | null;
 }
 
 export type PolicyAction = Verdict;

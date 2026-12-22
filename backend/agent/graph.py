@@ -28,20 +28,34 @@ mask parts of the result, or hold it for a person to approve.
 Keep your final answer short."""
 
 
+def turn_usage(message) -> dict[str, int] | None:
+    """A model reply's token counts, or None if the model reported none."""
+    metadata = getattr(message, "usage_metadata", None)
+    if not metadata:
+        return None
+    return {"input_tokens": metadata.get("input_tokens", 0), "output_tokens": metadata.get("output_tokens", 0)}
+
+
 def build_graph(model: BaseChatModel, gateway: Gateway, session_id: str, log: Callable[[str], None]):
     def call_model(state: MessagesState) -> dict:
         reply = model.invoke([SystemMessage(SYSTEM_PROMPT), *state["messages"]])
         return {"messages": [reply]}
 
     def call_tools(state: MessagesState) -> dict:
+        turn = state["messages"][-1]
+        # The tokens this model turn used. One turn can ask for several
+        # tools; the tokens go with the first call only, so adding up the
+        # calls never counts a turn twice.
+        usage = turn_usage(turn)
         results = []
-        for call in state["messages"][-1].tool_calls:
+        for index, call in enumerate(turn.tool_calls):
             log(f"→ {call['name']} {json.dumps(call['args'], ensure_ascii=False)}")
             outcome = gateway.call_tool(
                 session_id,
                 call["name"],
                 call["args"],
                 on_wait=lambda message: log(f"  ⏳ held for approval: {message} (waiting for a reviewer…)"),
+                usage=usage if index == 0 else None,
             )
             log(f"  {'✓' if outcome.ok else '✗'} {outcome.verdict}: {outcome.text[:200]}")
             log(f"    request {outcome.request_id}")
