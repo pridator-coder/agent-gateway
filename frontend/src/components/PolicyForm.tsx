@@ -38,6 +38,7 @@ const OPERATORS: { op: Operator; label: string }[] = [
   { op: "in", label: "is one of" },
   { op: "not_in", label: "is not one of" },
   { op: "matches", label: "matches pattern" },
+  { op: "not_matches", label: "does not match pattern" },
 ];
 
 const ACTIONS: { action: PolicyAction; label: string; hint: string }[] = [
@@ -87,7 +88,7 @@ function parseValue(c: ClauseDraft): { value: Clause["value"] } | { error: strin
     const items = raw.split(",").map((s) => s.trim()).filter(Boolean);
     return items.length ? { value: items } : { error: "Enter at least one value, separated by commas." };
   }
-  if (c.op === "matches") {
+  if (c.op === "matches" || c.op === "not_matches") {
     try {
       new RegExp(raw); // close to Python's re, not identical; the backend has the final word
       return { value: raw };

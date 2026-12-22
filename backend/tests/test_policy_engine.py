@@ -43,6 +43,8 @@ def clause(field, op, value):
         (clause("args.customer_id", "not_in", ["cust_1", "cust_42"]), False),
         (clause("args.to", "matches", r"@external\.com$"), True),
         (clause("args.to", "matches", r"@ourcompany\.com$"), False),
+        (clause("args.to", "not_matches", r"@ourcompany\.com$"), True),
+        (clause("args.to", "not_matches", r"@external\.com$"), False),
         (clause("session.call_count", "gt", 20), True),
         (clause("args.meta.region", "eq", "eu"), True),
     ],
@@ -99,3 +101,17 @@ def test_any_needs_one_clause(context):
 @pytest.mark.parametrize("match", ["all", "any"])
 def test_no_clauses_always_matches(match, context):
     assert evaluate_condition({"match": match, "clauses": []}, context) is True
+
+
+def test_not_matches_on_a_missing_field_does_not_match(context):
+    # Same rule as every other operator: a condition about something the
+    # call doesn't have never fires. For send_email, the schema makes "to"
+    # required, so this can't be used to slip past the domain rule.
+    assert evaluate_clause(clause("args.cc", "not_matches", r"@ourcompany\.com$"), context) is False
+
+
+def test_lookalike_domain_does_not_count_as_internal(context):
+    # The $ anchors the pattern to the end of the address, so a domain that
+    # merely contains the company's name still counts as outside.
+    context["args"]["to"] = "attacker@ourcompany.com.evil.net"
+    assert evaluate_clause(clause("args.to", "not_matches", r"@ourcompany\.com$"), context) is True

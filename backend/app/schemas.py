@@ -36,7 +36,7 @@ class ToolCallResponse(BaseModel):
 
     model_config = {"from_attributes": True}
 
-Operator = Literal["eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "matches"]
+Operator = Literal["eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "matches", "not_matches"]
 Action = Literal["allow", "block", "require_approval", "redact"]
 
 

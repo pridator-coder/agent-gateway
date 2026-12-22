@@ -62,7 +62,7 @@ def evaluate_clause(clause: dict[str, Any], context: dict[str, Any]) -> bool:
 
     if op in _COMPARISONS:
         # Refuse to guess. If an agent sends amount="7500" (a string),
-        # quietly answering "no match" would le******lip past an
+        # quietly answering "no match" would let it slip past an
         # amount > 5000 rule just by changing the type.
         if not (_is_number(actual) and _is_number(expected)):
             raise ConditionError(f"{field} must be a number for '{op}', got {actual!r}")
@@ -74,13 +74,14 @@ def evaluate_clause(clause: dict[str, Any], context: dict[str, Any]) -> bool:
         found = actual in expected
         return found if op == "in" else not found
 
-    if op == "matches":
+    if op in ("matches", "not_matches"):
         if not isinstance(actual, str):
-            raise ConditionError(f"{field} must be text for 'matches', got {actual!r}")
+            raise ConditionError(f"{field} must be text for '{op}', got {actual!r}")
         try:
-            return re.search(expected, actual) is not None
+            found = re.search(expected, actual) is not None
         except re.error as exc:
             raise ConditionError(f"invalid pattern {expected!r}: {exc}") from exc
+        return found if op == "matches" else not found
 
     raise ConditionError(f"unknown operator {op!r}")
 

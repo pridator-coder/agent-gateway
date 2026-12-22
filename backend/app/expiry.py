@@ -1,4 +1,4 @@
-"""Timeout*****pire held calls that nobody decided in time.
+"""Timeouts expire held calls that nobody decided in time.
 
 A background loop (started in main.py) sweeps every 30 seconds. Each
 sweep writes an "expired" approval for every overdue held call, which

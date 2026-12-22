@@ -33,7 +33,7 @@ class AgentView:
 def describe_outcome(call: Any, approval: Any | None) -> AgentView:
     """call is a ToolCall row; approval is its Approval row, or None.
 
-    The reviewer's name and note neve******ar here: like a policy's
+    The reviewer's name and note never appear here: like a policy's
     internal reason, they are for people, not for the agent.
     """
     if call.verdict == "block":

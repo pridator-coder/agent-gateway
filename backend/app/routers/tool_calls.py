@@ -39,7 +39,9 @@ def request_tool_call(
 
     # 2. Otherwise the policies decide. This runs before the new row exists,
     #    so session counts don't include this call.
-    decision = refusal or evaluate_call(db, payload.tool_name, payload.session_id, payload.arguments)
+    decision = refusal or evaluate_call(
+        db, payload.tool_name, payload.session_id, payload.arguments, risk_level=tool.risk_level
+    )
 
     # 3. Act on the decision: run the tool or not, mask the result if told to.
     outcome = carry_out(decision, payload.tool_name, payload.arguments)

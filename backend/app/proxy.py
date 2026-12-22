@@ -2,7 +2,7 @@
 
 Pure, like the engine: given a Decision, it returns an Outcome describing
 what happened. Saving that Outcome to the database is the router's job.
-The tool runner is passed in a*****ecute`, so tests can hand it a fake
+The tool runner is passed in as `execute`, so tests can hand it a fake
 one (one that fails, say) without touching the real tools.
 """
 from collections.abc import Callable

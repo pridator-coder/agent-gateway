@@ -12,7 +12,7 @@
 import { Link, Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
 import { ApprovalQueue } from "./pages/ApprovalQueue";
-import { LiveFeed } from "./pages/Livefeed";
+import { LiveFeed } from "./pages/LiveFeed";
 import { PolicyEditor } from "./pages/PolicyEditor";
 import { PolicyList } from "./pages/PolicyList";
 import { SessionDetail } from "./pages/SessionDetail";

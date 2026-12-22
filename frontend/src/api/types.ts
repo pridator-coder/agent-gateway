@@ -1,6 +1,6 @@
 // Shapes the API sends and receives. Keep these in lockstep with your
 // Pydantic models: if a field is renamed on the backend, change it here
-// and let the compiler point at every screen that break******
+// and let the compiler point at every screen that breaks.
 export type Verdict = "allow" | "block" | "require_approval" | "redact";
 
 export interface ToolCall {
@@ -30,16 +30,16 @@ export type Operator =
   | "eq" | "neq"
   | "gt" | "gte" | "lt" | "lte"
   | "in" | "not_in"
-  | "matches"; // regex
+  | "matches" | "not_matches"; // regex
 
 export interface Clause {
-  field: string; // a path such as "args.amount" or "session.call_count"
+  field: string; // a path: "args.amount", "session.call_count", "tool.risk_level"
   op: Operator;
   value: string | number | string[];
 }
 
 // Swap this for the condition format you settled on in days 1–2.
-// One level of all/any is deliberately all the UI support*****p
+// One level of all/any is deliberately all the UI supports.
 export interface Condition {
   match: "all" | "any";
   clauses: Clause[];
@@ -75,7 +75,7 @@ export interface PendingApproval {
   requested_at: string;
 }
 
-// What a reviewer send*****
+// What a reviewer sends.
 export interface ApprovalInput {
   tool_call_id: number;
   decision: "approve" | "deny";
@@ -99,7 +99,7 @@ export interface Approval {
 
 // What /v1/events sends. Each says *what* changed; the dashboard re-fetches
 // the data itself. A union with a shared `type` field lets TypeScript know
-// which other field****ist once you've checked `type`.
+// which other fields exist once you've checked `type`.
 export type LiveEvent =
   | { type: "connected" }
   | { type: "tool_call.created"; id: number }
