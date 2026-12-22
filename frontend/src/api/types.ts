@@ -1,6 +1,6 @@
 // Shapes the API sends and receives. Keep these in lockstep with your
 // Pydantic models: if a field is renamed on the backend, change it here
-// and let the compiler point at every screen that breaks.
+// and let the compiler point at every screen that breaks 
 export type Verdict = "allow" | "block" | "require_approval" | "redact";
 
 export interface ToolCall {
@@ -33,7 +33,7 @@ export interface ApprovalSummary {
   decided_at: string;
 }
 
-// --- Session------------------------
+// --- Session--------------------------------------------------------------
 export interface AgentSession {
   id: string;
   agent_name: string;
@@ -60,7 +60,7 @@ export interface Clause {
 }
 
 // Swap this for the condition format you settled on in days 1–2.
-// One level of all/any is deliberately all the UI supports.
+// One level of all/any is deliberately all the UI supports 
 export interface Condition {
   match: "all" | "any";
   clauses: Clause[];
@@ -96,7 +96,7 @@ export interface PendingApproval {
   requested_at: string;
 }
 
-// What a reviewer sends
+// What a reviewer sends 
 export interface ApprovalInput {
   tool_call_id: number;
   decision: "approve" | "deny";
@@ -126,3 +126,40 @@ export type LiveEvent =
   | { type: "tool_call.created"; id: number }
   | { type: "approval.decided"; tool_call_id: number; status: Approval["status"] }
   | { type: "session.updated"; id: string };
+
+// --- Metric-----------------------
+export interface PolicyHits {
+  name: string;
+  action: Verdict;
+  hits: number;
+}
+
+export interface HourBucket {
+  hour: string;
+  allow: number;
+  redact: number;
+  block: number;
+  require_approval: number;
+}
+
+export interface Metrics {
+  hours: number;
+  include_evals: boolean;
+  total_calls: number;
+  by_verdict: Record<Verdict, number>;
+  stopped_rate: number | null; // share blocked or held; null when there were no calls
+  decision_ms_p50: number | null;
+  decision_ms_p95: number | null;
+  tool_ms_p50: number | null;
+  tool_ms_p95: number | null;
+  approvals_approved: number;
+  approvals_denied: number;
+  approvals_expired: number;
+  approval_wait_seconds_p50: number | null;
+  approvals_pending: number;
+  input_tokens: number;
+  output_tokens: number;
+  sessions_with_tokens: number;
+  top_policies: PolicyHits[];
+  calls_per_hour: HourBucket[];
+}

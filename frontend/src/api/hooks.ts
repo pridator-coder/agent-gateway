@@ -17,6 +17,7 @@ export const keys = {
   policy: (id: number) => ["policies", id] as const,
   pendingApprovals: ["approvals", "pending"] as const,
   session: (id: string) => ["sessions", id] as const,
+  metrics: (hours: number, includeEvals: boolean) => ["metrics", { hours, includeEvals }] as const,
 };
 
 export function useToolCalls(sessionId?: string, options?: { live?: boolean }) {
@@ -26,13 +27,26 @@ export function useToolCalls(sessionId?: string, options?: { live?: boolean }) {
     refetchInterval: options?.live ? BACKSTOP_INTERVAL : false,
   });
 }
-    export function useSession(id: string | undefined) {
+export function useSession(id: string | undefined) {
   return useQuery({
     queryKey: keys.session(id ?? ""),
     queryFn: id === undefined ? skipToken : () => api.getSession(id),
   });
 }
 
+// Aggregates don't need to change with every single event: during an eval
+// run that would mean dozens of heavy queries a second. A steady refresh
+// every 10 seconds keeps the panel current at a fixed, small cost.
+export function useMetrics(hours: number, includeEvals: boolean) {
+  return useQuery({
+    queryKey: keys.metrics(hours, includeEvals),
+    queryFn: () => api.getMetrics(hours, includeEvals),
+    refetchInterval: 10_000,
+    // Keep showing the old numbers while new ones load after a filter
+    // change, instead of flashing a loading message.
+    placeholderData: (previous) => previous,
+  });
+}  
 export function usePolicies() {
   return useQuery({ queryKey: keys.policies, queryFn: api.listPolicies });
 }

@@ -1,4 +1,4 @@
-import type { AgentSession, Approval, ApprovalInput, PendingApproval, Policy, PolicyInput, ToolCall } from "./types";
+import type { AgentSession, Approval, ApprovalInput, Metrics, PendingApproval, Policy, PolicyInput, ToolCall } from "./types"
 export const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 // fetch() only rejects on network failure. A 404 or 422 "succeeds", so
@@ -42,9 +42,9 @@ function query(params: Record<string, string | undefined>) {
   const entries = Object.entries(params).filter(
     (e): e is [string, string] => e[1] !== undefined,
   );
-  return entries.length ? `?${new URLSearchParams(entries)}` :"";
-}
-export const api = {
+  return entries.length ? `?${new URLSearchParams(entries)}` : "";
+  }
+    export const api = {
   listToolCalls: (sessionId?: string) =>
     request<ToolCall[]>(`/v1/tool-calls${query({ session_id: sessionId })}`),
 
@@ -54,6 +54,9 @@ export const api = {
     request<Policy>("/v1/policies", { method: "POST", body: JSON.stringify(input) }),
   updatePolicy: (id: number, input: PolicyInput) =>
     request<Policy>(`/v1/policies/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+
+  getMetrics: (hours: number, includeEvals: boolean) =>
+    request<Metrics>(`/v1/metrics${query({ hours: String(hours), include_evals: String(includeEvals) })}`),
 
   getSession: (id: string) => request<AgentSession>(`/v1/sessions/${encodeURIComponent(id)}`),
 

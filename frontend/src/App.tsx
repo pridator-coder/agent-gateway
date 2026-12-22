@@ -1,18 +1,8 @@
-// import { ToolCallTable } from './components/ToolCallTable'
-
-// export default function App() {
-//   return (
-//     <main className="mx-auto max-w-4xl p-8">
-//       <h1 className="mb-6 text-2xl font-medium">Tool calls</h1>
-//       <ToolCallTable />
-//     </main>
-//   )
-// }
-
 import { Link, Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
 import { ApprovalQueue } from "./pages/ApprovalQueue";
 import { LiveFeed } from "./pages/LiveFeed";
+import { MetricsPage } from "./pages/MetricsPage";
 import { PolicyEditor } from "./pages/PolicyEditor";
 import { PolicyList } from "./pages/PolicyList";
 import { SessionDetail } from "./pages/SessionDetail";
@@ -36,6 +26,7 @@ export default function App() {
         <Route path="policies/new" element={<PolicyEditor />} />
         <Route path="policies/:policyId" element={<PolicyEditor />} />
         <Route path="sessions/:sessionId" element={<SessionDetail />} />
+        <Route path="metrics" element={<MetricsPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

@@ -5,10 +5,11 @@ const links = [
   { to: "/", label: "Live feed", end: true },
   { to: "/approvals", label: "Approvals" },
   { to: "/policies", label: "Policies" },
+  { to: "/metrics", label: "Metrics" },
 ];
 
 // Rendered once around every page. <Outlet /> is where the matched child
-// route draws, so the nav stays mounted while only the page swaps.
+// route draws, so the nav stays mounted while only the page swaps 
 export function Layout() {
   // Same query as the approvals page, so this costs no extra requests.
   const pending = usePendingApprovals();

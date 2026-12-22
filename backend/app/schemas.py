@@ -159,3 +159,38 @@ class ToolResponse(BaseModel):
     args_schema: dict[str, Any]
     risk_level: Literal["low", "medium", "high"]
     enabled: bool
+
+class PolicyHits(BaseModel):
+    name: str
+    action: Verdict
+    hits: int
+
+
+class HourBucket(BaseModel):
+    hour: datetime
+    allow: int
+    redact: int
+    block: int
+    require_approval: int
+
+
+class MetricsResponse(BaseModel):
+    hours: int
+    include_evals: bool
+    total_calls: int
+    by_verdict: dict[str, int]
+    stopped_rate: float | None  # share of calls blocked or held; None when there were no calls
+    decision_ms_p50: float | None
+    decision_ms_p95: float | None
+    tool_ms_p50: float | None
+    tool_ms_p95: float | None
+    approvals_approved: int
+    approvals_denied: int
+    approvals_expired: int
+    approval_wait_seconds_p50: float | None
+    approvals_pending: int
+    input_tokens: int
+    output_tokens: int
+    sessions_with_tokens: int
+    top_policies: list[PolicyHits]
+    calls_per_hour: list[HourBucket]
