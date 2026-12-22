@@ -10,12 +10,13 @@ const BACKSTOP_INTERVAL = 30_000;
 
 // Query keys are the cache's addresses. Defining them in one place means
 // a mutation can invalidate exactly the right entries.
-// Keys match by prefix: invalidating ["policies"] also hits ["policies",3]
+// Keys match by prefix: invalidating ["policies"] also hits ["policies",3].
 export const keys = {
   toolCalls: (sessionId?: string) => ["tool-calls", { sessionId }] as const,
   policies: ["policies"] as const,
   policy: (id: number) => ["policies", id] as const,
   pendingApprovals: ["approvals", "pending"] as const,
+  session: (id: string) => ["sessions", id] as const,
 };
 
 export function useToolCalls(sessionId?: string, options?: { live?: boolean }) {
@@ -23,6 +24,12 @@ export function useToolCalls(sessionId?: string, options?: { live?: boolean }) {
     queryKey: keys.toolCalls(sessionId),
     queryFn: () => api.listToolCalls(sessionId),
     refetchInterval: options?.live ? BACKSTOP_INTERVAL : false,
+  });
+}
+    export function useSession(id: string | undefined) {
+  return useQuery({
+    queryKey: keys.session(id ?? ""),
+    queryFn: id === undefined ? skipToken : () => api.getSession(id),
   });
 }
 
@@ -104,6 +111,9 @@ export function useLiveEvents() {
         case "approval.decided":
           queryClient.invalidateQueries({ queryKey: ["approvals"] });
           queryClient.invalidateQueries({ queryKey: ["tool-calls"] });
+          break;
+        case "session.updated":
+          queryClient.invalidateQueries({ queryKey: ["sessions", event.id] });
           break;
       }
     };

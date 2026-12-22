@@ -18,6 +18,9 @@ class ApprovalSummary(BaseModel):
 
     status: Literal["approved", "denied", "expired"]
     reviewer: str | None
+    note: str | None
+    result: dict[str,Any] | None #An approved call's result lives here
+    error: str | None
     decided_at: datetime
 
 class ToolCallResponse(BaseModel):

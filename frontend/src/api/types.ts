@@ -21,7 +21,20 @@ export interface ToolCall {
 export interface ApprovalSummary {
   status: "approved" | "denied" | "expired";
   reviewer: string | null; // null when the timeout decided
+  note: string | null;
+  result: Record<string, unknown> | null; // an approved call's result lives here
+  error: string | null;
   decided_at: string;
+}
+
+// --- Session------------------------------------------------
+export interface AgentSession {
+  id: string;
+  agent_name: string;
+  task: string | null;
+  status: "active" | "completed" | "failed";
+  started_at: string;
+  ended_at: string | null;
 }
 
 export type PolicyAction = Verdict;
@@ -75,7 +88,7 @@ export interface PendingApproval {
   requested_at: string;
 }
 
-// What a reviewer sends.
+// What a reviewer sends
 export interface ApprovalInput {
   tool_call_id: number;
   decision: "approve" | "deny";
@@ -103,4 +116,5 @@ export interface Approval {
 export type LiveEvent =
   | { type: "connected" }
   | { type: "tool_call.created"; id: number }
-  | { type: "approval.decided"; tool_call_id: number; status: Approval["status"] };
+  | { type: "approval.decided"; tool_call_id: number; status: Approval["status"] }
+  | { type: "session.updated"; id: string };

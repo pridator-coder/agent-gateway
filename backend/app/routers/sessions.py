@@ -5,6 +5,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.events import broadcaster
 from app.models import AgentSession
 from app.schemas import SessionCreate, SessionEnd, SessionResponse
 
@@ -23,6 +24,7 @@ def start_session(payload: SessionCreate, db: Session = Depends(get_db)) -> Agen
     db.add(session)
     db.commit()
     db.refresh(session)
+    broadcaster.publish({"type": "session.updated", "id": session.id})
     return session
 
 
@@ -46,4 +48,5 @@ def end_session(session_id: str, payload: SessionEnd, db: Session = Depends(get_
     session.ended_at = func.now()
     db.commit()
     db.refresh(session)
+    broadcaster.publish({"type": "session.updated", "id": session.id})
     return session
