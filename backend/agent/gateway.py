@@ -58,13 +58,24 @@ class Gateway:
             if tool["enabled"]
         ]
 
-    def call_tool(self, session_id: str, tool_name: str, arguments: dict[str, Any], on_wait=None) -> ToolOutcome:
+    def request(self, session_id: str, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Send one tool call and return the gateway's immediate answer, unchanged."""
         response = self._http.post(
             "/v1/tool-calls",
             json={"session_id": session_id, "tool_name": tool_name, "arguments": arguments},
         )
         response.raise_for_status()
-        decision = response.json()
+        return response.json()
+
+    def decide(self, tool_call_id: int, decision: str, reviewer: str, note: str | None = None) -> None:
+        """Approve or deny a held call, as a reviewer would from the dashboard."""
+        self._http.post(
+            "/v1/approvals",
+            json={"tool_call_id": tool_call_id, "decision": decision, "reviewer": reviewer, "note": note},
+        ).raise_for_status()
+
+    def call_tool(self, session_id: str, tool_name: str, arguments: dict[str, Any], on_wait=None) -> ToolOutcome:
+        decision = self.request(session_id, tool_name, arguments)
         verdict = decision["verdict"]
 
         if verdict == "require_approval":
