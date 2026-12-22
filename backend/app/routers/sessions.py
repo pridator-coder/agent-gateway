@@ -1,3 +1,4 @@
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -10,6 +11,7 @@ from app.models import AgentSession
 from app.schemas import SessionCreate, SessionEnd, SessionResponse
 
 router = APIRouter(prefix="/v1/sessions", tags=["sessions"])
+logger = logging.getLogger("gateway.sessions")
 
 
 @router.post("", response_model=SessionResponse, status_code=status.HTTP_201_CREATED)
@@ -25,6 +27,7 @@ def start_session(payload: SessionCreate, db: Session = Depends(get_db)) -> Agen
     db.commit()
     db.refresh(session)
     broadcaster.publish({"type": "session.updated", "id": session.id})
+    logger.info("session started", extra={"session_id": session.id, "agent_name": session.agent_name})
     return session
 
 
@@ -49,4 +52,5 @@ def end_session(session_id: str, payload: SessionEnd, db: Session = Depends(get_
     db.commit()
     db.refresh(session)
     broadcaster.publish({"type": "session.updated", "id": session.id})
+    logger.info("session ended", extra={"session_id": session.id, "status": session.status})
     return session

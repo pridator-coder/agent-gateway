@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -10,6 +12,7 @@ from app.proxy import carry_out
 from app.schemas import ApprovalRequest, ApprovalResponse, PendingApproval
 
 router = APIRouter(prefix="/v1/approvals", tags=["approvals"])
+logger = logging.getLogger("gateway.approvals")
 
 
 @router.get("/pending", response_model=list[PendingApproval])
@@ -62,6 +65,10 @@ def decide_approval(payload: ApprovalRequest, db: Session = Depends(get_db)) -> 
     #    first reviewer's decision.
     existing = db.query(Approval).filter(Approval.tool_call_id == call.id).one_or_none()
     if existing is not None:
+        logger.info(
+            "approval refused: already decided",
+            extra={"tool_call_id": call.id, "reviewer": payload.reviewer, "existing_status": existing.status},
+        )
         raise HTTPException(status_code=409, detail=f"Already {existing.status} by {existing.reviewer or 'the system'}")
 
     # 3. Only now, as the one request allowed through, run the tool.
@@ -98,4 +105,14 @@ def decide_approval(payload: ApprovalRequest, db: Session = Depends(get_db)) -> 
         raise HTTPException(status_code=409, detail="This call was already decided")
     db.refresh(approval)
     broadcaster.publish({"type": "approval.decided", "tool_call_id": call.id, "status": approval.status})
+    logger.info(
+        "approval decided",
+        extra={
+            "tool_call_id": call.id,
+            "session_id": call.session_id,
+            "status": approval.status,
+            "reviewer": approval.reviewer,
+            "tool_error": approval.error,
+        },
+    )
     return approval

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
@@ -12,6 +14,7 @@ from app.registry import check_call, spec_from_row
 from app.schemas import ToolCallDecision, ToolCallOutcome, ToolCallRequest, ToolCallResponse
 
 router = APIRouter(prefix="/v1/tool-calls", tags=["tool-calls"])
+logger = logging.getLogger("gateway.tool_calls")
 
 
 @router.post(
@@ -63,6 +66,17 @@ def request_tool_call(
     db.refresh(call)
     # Only after the commit: a dashboard that re-fetches must find the row.
     broadcaster.publish({"type": "tool_call.created", "id": call.id})
+    logger.info(
+        "tool call decided",
+        extra={
+            "tool_call_id": call.id,
+            "session_id": call.session_id,
+            "tool": call.tool_name,
+            "verdict": call.verdict,
+            "policy_id": call.matched_policy_id,
+            "tool_error": call.error,
+        },
+    )
 
     # 5. The agent gets the outcome, never the internal reason or error detail.
     return ToolCallDecision(

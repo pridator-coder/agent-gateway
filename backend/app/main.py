@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
+from app.logging_config import configure_logging
+from app.middleware import RequestContextMiddleware
 from app.routers import tool_calls, policies, approvals, events, sessions, tools
 import asyncio
 from contextlib import asynccontextmanager
@@ -17,6 +18,8 @@ async def lifespan(app: FastAPI):
     yield
     sweeper.cancel()
 
+configure_logging()
+
 app = FastAPI(title="Agent Security Gateway", lifespan=lifespan, version="0.1.0")
 
 app.add_middleware(
@@ -26,7 +29,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
+app.add_middleware(RequestContextMiddleware)
 app.include_router(tool_calls.router)
 app.include_router(policies.router)
 app.include_router(approvals.router)

@@ -44,6 +44,7 @@ def build_graph(model: BaseChatModel, gateway: Gateway, session_id: str, log: Ca
                 on_wait=lambda message: log(f"  ⏳ held for approval: {message} (waiting for a reviewer…)"),
             )
             log(f"  {'✓' if outcome.ok else '✗'} {outcome.verdict}: {outcome.text[:200]}")
+            log(f"    request {outcome.request_id}")
             results.append(
                 ToolMessage(
                     content=outcome.text,
