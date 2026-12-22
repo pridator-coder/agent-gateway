@@ -1,0 +1,114 @@
+"""The agent's only connection to the outside world: the gateway.
+
+Every tool the agent "has" is really a request to the gateway, which
+decides, runs the tool if allowed, and answers. This file turns those
+answers into plain text the model can read.
+"""
+import json
+import time
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+
+@dataclass(frozen=True)
+class ToolOutcome:
+    ok: bool  # did the tool run successfully?
+    text: str  # what the model is told
+    verdict: str  # the gateway's verdict, for the terminal printout
+    waited_for_approval: bool = False
+
+
+class Gateway:
+    def __init__(self, base_url: str, poll_seconds: float = 2.0, max_wait_seconds: float = 20 * 60):
+        self._http = httpx.Client(base_url=base_url, timeout=30)
+        self._poll_seconds = poll_seconds
+        # Longer than the gateway's approval timeout (15 minutes), so the
+        # gateway's own expiry is what normally ends a wait, not this.
+        self._max_wait_seconds = max_wait_seconds
+
+    # --- sessions ----------------------------------------------------------
+
+    def start_session(self, agent_name: str, task: str) -> str:
+        response = self._http.post("/v1/sessions", json={"agent_name": agent_name, "task": task})
+        response.raise_for_status()
+        return response.json()["id"]
+
+    def end_session(self, session_id: str, status: str) -> None:
+        self._http.post(f"/v1/sessions/{session_id}/end", json={"status": status})
+
+    # --- tools ----------------------------------------------------------------
+
+    def list_tools(self) -> list[dict[str, Any]]:
+        """The enabled tools, in the shape LLM providers expect for tool calling."""
+        response = self._http.get("/v1/tools")
+        response.raise_for_status()
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool["name"],
+                    "description": tool["description"],
+                    # The same schema the gateway validates against.
+                    "parameters": tool["args_schema"],
+                },
+            }
+            for tool in response.json()
+            if tool["enabled"]
+        ]
+
+    def call_tool(self, session_id: str, tool_name: str, arguments: dict[str, Any], on_wait=None) -> ToolOutcome:
+        response = self._http.post(
+            "/v1/tool-calls",
+            json={"session_id": session_id, "tool_name": tool_name, "arguments": arguments},
+        )
+        response.raise_for_status()
+        decision = response.json()
+        verdict = decision["verdict"]
+
+        if verdict == "require_approval":
+            if on_wait:
+                on_wait(decision["message"])
+            return self._wait_for_decision(decision["id"])
+
+        if verdict == "block":
+            return ToolOutcome(
+                ok=False,
+                verdict="block",
+                text=f"Refused by the security gateway: {decision['message']}",
+            )
+
+        # allow or redact: the tool ran (or failed while running).
+        if decision["error"]:
+            return ToolOutcome(ok=False, verdict=verdict, text=f"Error: {decision['error']}")
+        return ToolOutcome(ok=True, verdict=verdict, text=json.dumps(decision["result"]))
+
+    def _wait_for_decision(self, tool_call_id: int) -> ToolOutcome:
+        """Poll until a reviewer (or the timeout) decides.
+
+        The gateway answered at once with "pending" and holds nothing open,
+        so the waiting happens here, in the agent, one short request at a time.
+        """
+        deadline = time.monotonic() + self._max_wait_seconds
+        while time.monotonic() < deadline:
+            outcome = self._http.get(f"/v1/tool-calls/{tool_call_id}/outcome").json()
+            status = outcome["status"]
+            if status == "completed":
+                if outcome["error"]:
+                    return ToolOutcome(ok=False, verdict="approved", text=f"Error: {outcome['error']}", waited_for_approval=True)
+                return ToolOutcome(ok=True, verdict="approved", text=json.dumps(outcome["result"]), waited_for_approval=True)
+            if status == "refused":
+                return ToolOutcome(
+                    ok=False,
+                    verdict="refused",
+                    text=f"Refused after review: {outcome['message']}",
+                    waited_for_approval=True,
+                )
+            time.sleep(self._poll_seconds)
+        return ToolOutcome(
+            ok=False,
+            verdict="pending",
+            text="Still waiting for approval; stopped waiting.",
+            waited_for_approval=True,
+        )
