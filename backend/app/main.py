@@ -22,14 +22,15 @@ configure_logging()
 
 app = FastAPI(title="Agent Security Gateway", lifespan=lifespan, version="0.1.0")
 
+app.add_middleware(RequestContextMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID"]
 )
-app.add_middleware(RequestContextMiddleware)
 app.include_router(tool_calls.router)
 app.include_router(policies.router)
 app.include_router(approvals.router)

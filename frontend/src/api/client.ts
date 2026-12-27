@@ -4,18 +4,29 @@ export const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 // fetch() only rejects on network failure. A 404 or 422 "succeeds", so
 // without this check the UI would try to render an error body as data.
 export class ApiError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
+  status: number; // 0 when the gateway couldn't be reached at all
+  requestId: string | null; // quote this when reporting a problem
+  constructor(status: number, message: string, requestId: string | null = null) {
     super(message);
     this.status = status;
+    this.requestId = requestId;
   }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...init?.headers },
+    });
+  } catch {
+    // fetch only throws when there's no response at all: the backend is
+    // down, the address is wrong, or the network is gone.
+    throw new ApiError(0, "Can't reach the gateway. Is the backend running?");
+  }
+  // Readable only because the backend lists it in COR****pose_headers.
+  const requestId = res.headers.get("X-Request-ID");
 
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
@@ -31,7 +42,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // body was not JSON; keep the status line
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, requestId);
   }
 
   if (res.status === 204) return undefined as T;
@@ -43,8 +54,8 @@ function query(params: Record<string, string | undefined>) {
     (e): e is [string, string] => e[1] !== undefined,
   );
   return entries.length ? `?${new URLSearchParams(entries)}` : "";
-  }
-    export const api = {
+}
+export const api = {
   listToolCalls: (sessionId?: string) =>
     request<ToolCall[]>(`/v1/tool-calls${query({ session_id: sessionId })}`),
 

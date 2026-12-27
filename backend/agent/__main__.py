@@ -11,6 +11,8 @@ import argparse
 import os
 import sys
 
+import httpx
+
 from langchain_core.messages import HumanMessage
 
 from agent.gateway import Gateway
@@ -75,10 +77,27 @@ def main() -> None:
             }
             print(f"Tokens used: {usage['input_tokens']} in, {usage['output_tokens']} out")
         status = "completed"
+    except httpx.HTTPStatusError as error:
+        # The gateway answered with an error. Show its message and the
+        # request id, which finds the full story in the gateway's logs.
+        response = error.response
+        try:
+            detail = response.json().get("detail")
+        except ValueError:
+            detail = response.text
+        print(f"\nGateway error {response.status_code}: {detail}")
+        print(f"Request id: {response.headers.get('x-request-id', 'unknown')}")
+        sys.exit(1)
+    except httpx.TransportError:
+        print("\nCan't reach the gateway. Is the backend running?")
+        sys.exit(1)
     finally:
         # Ends the session even if something above crashed, as "failed".
-        gateway.end_session(session_id, status, usage)
-        print(f"Session {status}.")
+        try:
+            gateway.end_session(session_id, status, usage)
+            print(f"Session {status}.")
+        except httpx.HTTPError:
+            print("Couldn't tell the gateway the session ended.")
 
 
 if __name__ == "__main__":
