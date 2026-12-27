@@ -1,3 +1,5 @@
+# uvicorn app.main:app --reload --timeout-graceful-shutdown 1
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.logging_config import configure_logging

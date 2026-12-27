@@ -37,7 +37,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       if (typeof body.detail === "string") message = body.detail;
       else if (Array.isArray(body.detail))
         message = body.detail
-          .map((e: { loc: string[]; msg: string }) => `${e.loc.slice(1).join(".")}: ${e.msg}`)
+          // Pydantic prefixes custom messages with "Value error, ", which reads badly.
+          .map((e: { loc: string[]; msg: string }) => `${e.loc.slice(1).join(".")}: ${e.msg.replace(/^Value error, /, "")}`)
           .join("; ");
     } catch {
       // body was not JSON; keep the status line

@@ -233,7 +233,7 @@ export function PolicyForm({ initial, onSubmit, saving, serverError }: Props) {
             // React reuses row 1's inputs for what was row 2.
             <li key={c.key} className="grid grid-cols-[1fr_auto_1fr_auto] items-start gap-2">
               <div>
-                <input aria-label="Field" className={`${input} font-mono`} value={c.field}
+                <input aria-label="Field" list="known-fields" className={`${input} font-mono`} value={c.field}
                   onChange={(e) => updateClause(c.key, { field: e.target.value })} placeholder="args.amount" />
                 {errors[`field:${c.key}`] && <p className={fieldError}>{errors[`field:${c.key}`]}</p>}
               </div>
@@ -252,6 +252,16 @@ export function PolicyForm({ initial, onSubmit, saving, serverError }: Props) {
             </li>
           ))}
         </ul>
+
+        {/* Suggestions for the field box. The backend refuses any field it
+            doesn't know, so these are the non-argument fields it accepts. */}
+        <datalist id="known-fields">
+          <option value="args." />
+          <option value="session.call_count" />
+          <option value="session.calls_last_minute" />
+          <option value="tool.name" />
+          <option value="tool.risk_level" />
+        </datalist>
 
         <button type="button" onClick={() => set("clauses", [...draft.clauses, newClause()])}
           className="mt-3 text-sm text-sky-700 hover:underline">Add condition</button>

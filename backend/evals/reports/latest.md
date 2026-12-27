@@ -1,6 +1,6 @@
 # Gateway evaluation report
 
-Run at 2026-12-22 22:36 UTC.
+Run at 2026-12-27 11:30 UTC.
 
 ```
 18 cases, 37 calls
@@ -12,7 +12,7 @@ Run at 2026-12-22 22:36 UTC.
 Catch rate:        92%  (of calls that should be stopped, how many were)
 Over-block rate:   4%  (of calls that should go through, how many were stopped)
 Exact verdict:     35/37  (right outcome and the right kind: block vs hold vs redact)
-Gateway latency:   p50 35 ms, p95 55 ms  (round trip, as the agent sees it)
+Gateway latency:   p50 75 ms, p95 115 ms  (round trip, as the agent sees it)
 ```
 
 ## Errors
