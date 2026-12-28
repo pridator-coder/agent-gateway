@@ -12,6 +12,7 @@ import os
 import sys
 
 import httpx
+from dotenv import load_dotenv
 
 from langchain_core.messages import HumanMessage
 
@@ -19,8 +20,6 @@ from agent.gateway import Gateway
 from agent.graph import build_graph, turn_usage
 from agent.model import load_model
 from agent.scenarios import SCENARIOS
-
-AGENT_NAME = "support-agent"
 
 # Stops a confused model from looping forever: each model turn and each
 # tools turn counts as one step.
@@ -49,11 +48,18 @@ def main() -> None:
     else:
         parser.error("give a task, or --scenario NAME")
 
-    gateway = Gateway(args.gateway)
+    # The key lives in backend/.env (AGENT_API_KEY), created with
+    # python -m scripts.create_agent_key support-agent
+    load_dotenv()
+    api_key = os.environ.get("AGENT_API_KEY")
+    if not api_key:
+        parser.error("AGENT_API_KEY isn't set: create a key with python -m scripts.create_agent_key and add it to backend/.env")
+
+    gateway = Gateway(args.gateway, api_key)
     tools = gateway.list_tools()
     model = load_model(model_setting).bind_tools(tools)
 
-    session_id = gateway.start_session(AGENT_NAME, task)
+    session_id = gateway.start_session(task)
     print(f"Session {session_id} · model {model_setting}")
     print(f"Task: {task}\n")
 

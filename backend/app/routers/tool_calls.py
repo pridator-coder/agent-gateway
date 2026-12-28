@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
+from app.auth import get_agent, get_current_user
 from app.database import get_db
 from app.enforcement import evaluate_call
 from app.events import broadcaster
 from app.logging_config import request_id_var
-from app.models import AgentSession, Approval, Tool, ToolCall
+from app.models import AgentKey, AgentSession, Approval, Tool, ToolCall
 from app.outcomes import describe_outcome
 from app.proxy import carry_out
 from app.registry import check_call, spec_from_row
@@ -26,13 +27,16 @@ logger = logging.getLogger("gateway.tool_calls")
 )
 def request_tool_call(
     payload: ToolCallRequest,
+    agent: AgentKey = Depends(get_agent),
     db: Session = Depends(get_db),
 ) -> ToolCallDecision:
     # 0. Every call belongs to a session that was started and hasn't ended.
     #    Without this check, an unknown id would hit the foreign key and
     #    come back as a confusing 500 instead of a clear 404.
     session = db.get(AgentSession, payload.session_id)
-    if session is None:
+    # An agent may only add calls to its own sessions. Someone else's session
+    # look****actly like one that doesn't exist.
+    if session is None or session.agent_name != agent.name:
         raise HTTPException(status_code=404, detail="Unknown session. Start one with POST /v1/sessions.")
     if session.status != "active":
         raise HTTPException(status_code=409, detail=f"Session already {session.status}")
@@ -104,7 +108,11 @@ def request_tool_call(
 
 
 @router.get("", response_model=list[ToolCallResponse])
-def list_tool_calls(session_id: str | None = None, db: Session = Depends(get_db)) -> list[ToolCall]:
+def list_tool_calls(
+    session_id: str | None = None,
+    db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
+) -> list[ToolCall]:
     # selectinload fetches every listed call's approval in one extra query,
     # instead of one query per call (the "N+1" problem).
     query = db.query(ToolCall).options(selectinload(ToolCall.approval))
@@ -114,10 +122,15 @@ def list_tool_calls(session_id: str | None = None, db: Session = Depends(get_db)
 
 
 @router.get("/{tool_call_id}/outcome", response_model=ToolCallOutcome)
-def get_outcome(tool_call_id: int, db: Session = Depends(get_db)) -> ToolCallOutcome:
+def get_outcome(
+    tool_call_id: int,
+    agent: AgentKey = Depends(get_agent),
+    db: Session = Depends(get_db),
+) -> ToolCallOutcome:
     """The endpoint the agent polls while a held call waits for a reviewer."""
     call = db.get(ToolCall, tool_call_id)
-    if call is None:
+    session = db.get(AgentSession, call.session_id) if call else None
+    if call is None or session is None or session.agent_name != agent.name:
         raise HTTPException(status_code=404, detail="Tool call not found")
     approval = db.query(Approval).filter(Approval.tool_call_id == call.id).one_or_none()
 

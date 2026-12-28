@@ -33,7 +33,7 @@ export interface ApprovalSummary {
   decided_at: string;
 }
 
-// --- Session----------------------------------------------
+// --- Session------------------------------------------------------------
 export interface AgentSession {
   id: string;
   agent_name: string;
@@ -96,12 +96,11 @@ export interface PendingApproval {
   requested_at: string;
 }
 
-// What a reviewer sends.
+// What a reviewer sends. 
 export interface ApprovalInput {
   tool_call_id: number;
   decision: "approve" | "deny";
-  reviewer: string;
-  note: string | null;
+  note: string | null; // the reviewer is whoever is logged in; the backend records it
 }
 
 // A decision as recorded.
@@ -120,14 +119,14 @@ export interface Approval {
 
 // What /v1/events sends. Each says *what* changed; the dashboard re-fetches
 // the data itself. A union with a shared `type` field lets TypeScript know
-// which other field****ist once you've checked `type`.
+// which other fields exist once you've checked `type`.
 export type LiveEvent =
   | { type: "connected" }
   | { type: "tool_call.created"; id: number }
   | { type: "approval.decided"; tool_call_id: number; status: Approval["status"] }
   | { type: "session.updated"; id: string };
 
-// --- Metric---------------------------------------------------
+// --- Metric-----------------------------------------------------
 export interface PolicyHits {
   name: string;
   action: Verdict;

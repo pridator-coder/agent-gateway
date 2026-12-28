@@ -1,70 +1,62 @@
 """Fire several approvals at the same held call at the same moment.
 
 Run from the backend folder, with the API running:
-    python scripts/race_approvals.py
+    python -m scripts.race_approvals
 
-Expected: exactly one 201 (that reviewer's decision counts) and 409s
-for everyone else, and the tool run****actly once.
+Uses AGENT_API_KEY, REVIEWER_USERNAME and REVIEWER_PASSWORD from backend/.env.
+Five copies of the same reviewer click Approve at once: exactly one wins
+(201), everyone else is told it's already decided (409), and the tool runs once.
 """
-import json
+import os
 import threading
-import urllib.error
-import urllib.request
 
-API = "http://localhost:8000"
-REVIEWERS = ["asha", "ben", "chen", "dina", "eli"]
+from dotenv import load_dotenv
 
+from agent.gateway import Gateway
+from evals.reviewer import Reviewer
 
-def post(path, body):
-    request = urllib.request.Request(
-        f"{API}{path}",
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request) as response:
-            return response.status, json.loads(response.read())
-    except urllib.error.HTTPError as error:
-        return error.code, json.loads(error.read())
+API = os.environ.get("GATEWAY_URL", "http://localhost:8000")
+CLICKS = 5
 
 
-# 1. Start a session, then make a call that a policy holds for approval.
-status, session = post("/v1/sessions", {"agent_name": "race-script", "task": "Race test"})
-status, held = post("/v1/tool-calls", {
-    "session_id": session["id"],
-    "tool_name": "refund_payment",
-    "arguments": {"amount": 7500, "customer_id": "cust_42"},
-})
-print(f"Held call {held['id']}: verdict {held['verdict']}")
-if held["verdict"] != "require_approval":
-    raise SystemExit("Expected require_approval. Is the large-refund policy enabled?")
+def main() -> None:
+    load_dotenv()
+    agent = Gateway(API, os.environ["AGENT_API_KEY"])
+    username, password = os.environ["REVIEWER_USERNAME"], os.environ["REVIEWER_PASSWORD"]
 
-# 2. Every reviewer waits at the barrier, then all click Approve together.
-barrier = threading.Barrier(len(REVIEWERS))
-results = {}
+    # 1. As the agent: start a session and make a call a policy holds.
+    session_id = agent.start_session("Race test")
+    held = agent.request(session_id, "refund_payment", {"customer_id": "cust_42", "amount": 7500})
+    print(f"Held call {held['id']}: verdict {held['verdict']}")
+    if held["verdict"] != "require_approval":
+        raise SystemExit("Expected require_approval. Is the large-refund policy enabled?")
+
+    # 2. Log in once per click, before the race, so logging in isn't part of it.
+    reviewers = [Reviewer(API, username, password) for _ in range(CLICKS)]
+
+    # 3. Everyone waits at the barrier, then all approve together.
+    barrier = threading.Barrier(CLICKS)
+    results: dict[int, tuple[int, str]] = {}
+
+    def click(n: int) -> None:
+        barrier.wait()
+        response = reviewers[n].decide(held["id"], "approve")
+        body = response.json()
+        results[n] = (response.status_code, body.get("status") or body.get("detail"))
+
+    threads = [threading.Thread(target=click, args=(n,)) for n in range(CLICKS)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    for n in range(CLICKS):
+        code, message = results[n]
+        print(f"  click {n + 1}: {code}  {message}")
+    winners = sum(code == 201 for code, _ in results.values())
+    print(f"\n{winners} decision recorded")
+    agent.end_session(session_id, "completed")
 
 
-def review(name):
-    barrier.wait()
-    results[name] = post("/v1/approvals", {
-        "tool_call_id": held["id"],
-        "decision": "approve",
-        "reviewer": name,
-    })
-
-
-threads = [threading.Thread(target=review, args=(name,)) for name in REVIEWERS]
-for t in threads:
-    t.start()
-for t in threads:
-    t.join()
-
-# 3. Report.
-for name in REVIEWERS:
-    code, body = results[name]
-    print(f"{name:>5}: {code}  {body.get('status') or body.get('detail')}")
-
-winners = [name for name, (code, _) in results.items() if code == 201]
-print(f"\n{len(winners)} decision recorded (winner: {', '.join(winners) or 'none'})")
-post(f"/v1/sessions/{session['id']}/end", {"status": "completed"})
+if __name__ == "__main__":
+    main()

@@ -23,8 +23,10 @@ class ToolOutcome:
 
 
 class Gateway:
-    def __init__(self, base_url: str, poll_seconds: float = 2.0, max_wait_seconds: float = 20 * 60):
-        self._http = httpx.Client(base_url=base_url, timeout=30)
+    def __init__(self, base_url: str, api_key: str, poll_seconds: float = 2.0, max_wait_seconds: float = 20 * 60):
+        # Every request carries the agent's key. The gateway works out from
+        # it which agent this is; the agent never says its own name.
+        self._http = httpx.Client(base_url=base_url, timeout=30, headers={"X-API-Key": api_key})
         self._poll_seconds = poll_seconds
         # Longer than the gateway's approval timeout (15 minutes), so the
         # gateway's own expiry is what normally ends a wait, not this.
@@ -32,8 +34,8 @@ class Gateway:
 
     # --- sessions ----------------------------------------------------------
 
-    def start_session(self, agent_name: str, task: str) -> str:
-        response = self._http.post("/v1/sessions", json={"agent_name": agent_name, "task": task})
+    def start_session(self, task: str) -> str:
+        response = self._http.post("/v1/sessions", json={"task": task})
         response.raise_for_status()
         return response.json()["id"]
 
@@ -43,7 +45,7 @@ class Gateway:
     # --- tools ----------------------------------------------------------------
 
     def list_tools(self) -> list[dict[str, Any]]:
-        """The enabled tools, in the shape LLM providers expect for tool calling."""
+        """The enabled tools, in the shape LLM provider****pect for tool calling."""
         response = self._http.get("/v1/tools")
         response.raise_for_status()
         return [
@@ -77,13 +79,6 @@ class Gateway:
         )
         response.raise_for_status()
         return {**response.json(), "request_id": request_id}
-
-    def decide(self, tool_call_id: int, decision: str, reviewer: str, note: str | None = None) -> None:
-        """Approve or deny a held call, as a reviewer would from the dashboard."""
-        self._http.post(
-            "/v1/approvals",
-            json={"tool_call_id": tool_call_id, "decision": decision, "reviewer": reviewer, "note": note},
-        ).raise_for_status()
 
     def call_tool(
         self, session_id: str, tool_name: str, arguments: dict[str, Any], on_wait=None, usage: dict[str, int] | None = None

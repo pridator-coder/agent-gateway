@@ -24,7 +24,7 @@ from fastapi import Depends, Header, HTTPException, Request
 from pwdlib import PasswordHash
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import SessionLocal, get_db
 from app.models import AgentKey, User
 
 # Read backend/.env, so settings don't have to be exported in every terminal.
@@ -103,6 +103,15 @@ def _unauthorised(detail: str) -> HTTPException:
     return HTTPException(status_code=401, detail=detail)
 
 
+def _guards(function):
+    """Marks a dependency as an authentication check. A test walks every
+    route and fails if any endpoint has none, so a new endpoint can't be
+    added unprotected by accident."""
+    function.is_auth_guard = True
+    return function
+
+
+@_guards
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     token = request.cookies.get(COOKIE_NAME)
     if not token:
@@ -126,6 +135,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 def require_role(*roles: str):
     """A dependency that admits only users with one of these roles."""
 
+    @_guards
     def check(user: User = Depends(get_current_user)) -> User:
         if user.role not in roles:
             raise HTTPException(status_code=403, detail=f"This needs the {' or '.join(roles)} role.")
@@ -134,6 +144,7 @@ def require_role(*roles: str):
     return check
 
 
+@_guards
 def get_agent(x_api_key: str | None = Header(default=None), db: Session = Depends(get_db)) -> AgentKey:
     if not x_api_key:
         raise _unauthorised("Missing X-API-Key header")
@@ -145,3 +156,29 @@ def get_agent(x_api_key: str | None = Header(default=None), db: Session = Depend
     if agent is None:
         raise _unauthorised("Invalid API key")
     return agent
+
+
+@_guards
+def get_user_or_agent(
+    request: Request,
+    x_api_key: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> User | AgentKey:
+    """For endpoints both kinds of caller use, like the tool list: an agent
+    reads it to learn its tools, a person reads it on the dashboard."""
+    if x_api_key:
+        return get_agent(x_api_key, db)
+    return get_current_user(request, db)
+
+
+@_guards
+def check_login_briefly(request: Request) -> None:
+    """For the live-events stream, which stays open for hours.
+
+    get_current_user borrows a database connection from get_db, and for a
+    streaming response that connection could stay checked out for as long
+    as the stream lasts: twenty open dashboards would drain the pool. This
+    checks the login with a connection that's returned straight away.
+    """
+    with SessionLocal() as db:
+        get_current_user(request, db)

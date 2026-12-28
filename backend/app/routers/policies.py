@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.auth import get_current_user, require_role
 from app.database import get_db
 from app.models import Policy, Tool
 from app.schemas import PolicyCreate, PolicyRead
@@ -21,12 +22,12 @@ def _require_known_tool(db: Session, tool_name: str) -> None:
 
 
 @router.get("", response_model=list[PolicyRead])
-def list_policies(db: Session = Depends(get_db)) -> list[Policy]:
+def list_policies(db: Session = Depends(get_db), _user=Depends(get_current_user)) -> list[Policy]:
     return db.query(Policy).order_by(Policy.priority).all()
 
 
 @router.get("/{policy_id}", response_model=PolicyRead)
-def get_policy(policy_id: int, db: Session = Depends(get_db)) -> Policy:
+def get_policy(policy_id: int, db: Session = Depends(get_db), _user=Depends(get_current_user)) -> Policy:
     policy = db.get(Policy, policy_id)
     if policy is None:
         raise HTTPException(status_code=404, detail="Policy not found")
@@ -34,7 +35,11 @@ def get_policy(policy_id: int, db: Session = Depends(get_db)) -> Policy:
 
 
 @router.post("", response_model=PolicyRead, status_code=status.HTTP_201_CREATED)
-def create_policy(body: PolicyCreate, db: Session = Depends(get_db)) -> Policy:
+def create_policy(
+    body: PolicyCreate,
+    db: Session = Depends(get_db),
+    _operator=Depends(require_role("operator")),
+) -> Policy:
     _require_known_tool(db, body.tool_name)
     policy = Policy(**body.model_dump())
     db.add(policy)
@@ -44,7 +49,12 @@ def create_policy(body: PolicyCreate, db: Session = Depends(get_db)) -> Policy:
 
 
 @router.put("/{policy_id}", response_model=PolicyRead)
-def update_policy(policy_id: int, body: PolicyCreate, db: Session = Depends(get_db)) -> Policy:
+def update_policy(
+    policy_id: int,
+    body: PolicyCreate,
+    db: Session = Depends(get_db),
+    _operator=Depends(require_role("operator")),
+) -> Policy:
     policy = db.get(Policy, policy_id)
     if policy is None:
         raise HTTPException(status_code=404, detail="Policy not found")

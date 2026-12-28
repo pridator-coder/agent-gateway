@@ -172,7 +172,6 @@ class ToolCallDecision(BaseModel):
 class ApprovalRequest(BaseModel):
     tool_call_id: int
     decision: Literal["approve", "deny"]
-    reviewer: str = Field(min_length=1, max_length=100)
     note: str | None = Field(default=None, max_length=1000)
 
 
@@ -209,7 +208,6 @@ SessionStatus = Literal["active", "completed", "failed"]
 
 
 class SessionCreate(BaseModel):
-    agent_name: str = Field(min_length=1, max_length=100)
     task: str | None = Field(default=None, max_length=2000)
 
 

@@ -5,9 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth import get_current_user, require_role
 from app.database import get_db
 from app.events import broadcaster
-from app.models import Approval, Policy, ToolCall
+from app.models import Approval, Policy, ToolCall, User
 from app.policy_engine import Decision
 from app.proxy import carry_out
 from app.schemas import ApprovalRequest, ApprovalResponse, PendingApproval
@@ -17,7 +18,7 @@ logger = logging.getLogger("gateway.approvals")
 
 
 @router.get("/pending", response_model=list[PendingApproval])
-def list_pending(db: Session = Depends(get_db)) -> list[PendingApproval]:
+def list_pending(db: Session = Depends(get_db), _user=Depends(get_current_user)) -> list[PendingApproval]:
     """Held calls nobody has decided yet, oldest first, with what a reviewer needs."""
     rows = (
         db.query(ToolCall, Policy.name)
@@ -47,7 +48,11 @@ def list_pending(db: Session = Depends(get_db)) -> list[PendingApproval]:
 
 
 @router.post("", response_model=ApprovalResponse, status_code=status.HTTP_201_CREATED)
-def decide_approval(payload: ApprovalRequest, db: Session = Depends(get_db)) -> Approval:
+def decide_approval(
+    payload: ApprovalRequest,
+    reviewer: User = Depends(require_role("reviewer")),
+    db: Session = Depends(get_db),
+) -> Approval:
     # 1. Lock the tool call's row. Any other request trying to decide the
     #    same call waits here until this transaction commits or rolls back.
     call = (
@@ -68,7 +73,7 @@ def decide_approval(payload: ApprovalRequest, db: Session = Depends(get_db)) -> 
     if existing is not None:
         logger.info(
             "approval refused: already decided",
-            extra={"tool_call_id": call.id, "reviewer": payload.reviewer, "existing_status": existing.status},
+            extra={"tool_call_id": call.id, "reviewer": reviewer.username, "existing_status": existing.status},
         )
         raise HTTPException(status_code=409, detail=f"Already {existing.status} by {existing.reviewer or 'the system'}")
 
@@ -76,14 +81,14 @@ def decide_approval(payload: ApprovalRequest, db: Session = Depends(get_db)) -> 
     if payload.decision == "approve":
         started = time.perf_counter()
         outcome = carry_out(
-            Decision(verdict="allow", reason=f"Approved by {payload.reviewer}", public_reason=None),
+            Decision(verdict="allow", reason=f"Approved by {reviewer.username}", public_reason=None),
             call.tool_name,
             call.arguments,
         )
         approval = Approval(
             tool_call_id=call.id,
             status="approved",
-            reviewer=payload.reviewer,
+            reviewer=reviewer.username,
             note=payload.note,
             result=outcome.result,
             error=outcome.error,
@@ -93,7 +98,7 @@ def decide_approval(payload: ApprovalRequest, db: Session = Depends(get_db)) -> 
         approval = Approval(
             tool_call_id=call.id,
             status="denied",
-            reviewer=payload.reviewer,
+            reviewer=reviewer.username,
             note=payload.note,
         )
 

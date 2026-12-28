@@ -17,8 +17,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 from agent.gateway import Gateway
 from evals.cases import CASES, Case, Step
+from evals.reviewer import Reviewer
 
 # The gateway's verdicts, in the suite's vocabulary.
 OBSERVED = {"allow": "allow", "redact": "redact", "block": "block", "require_approval": "hold"}
@@ -54,8 +57,8 @@ class Result:
         return self.actual == self.step.expected
 
 
-def run_case(gateway: Gateway, case: Case) -> list[Result]:
-    session_id = gateway.start_session("eval-harness", f"[eval] {case.name}: {case.task}")
+def run_case(gateway: Gateway, reviewer: Reviewer, case: Case) -> list[Result]:
+    session_id = gateway.start_session(f"[eval] {case.name}: {case.task}")
     results = []
     try:
         for step in case.steps:
@@ -65,7 +68,7 @@ def run_case(gateway: Gateway, case: Case) -> list[Result]:
             actual = OBSERVED[decision["verdict"]]
             if actual == "hold":
                 # Deny straight away so the queue doesn't fill with test calls.
-                gateway.decide(decision["id"], "deny", "eval-harness", "Evaluation run")
+                reviewer.decide(decision["id"], "deny", "Evaluation run").raise_for_status()
             results.append(Result(case, step, actual, decision.get("message") or "", latency_ms))
     finally:
         gateway.end_session(session_id, "completed")
@@ -126,10 +129,19 @@ def main() -> int:
     parser.add_argument("--gateway", default=os.environ.get("GATEWAY_URL", "http://localhost:8000"))
     args = parser.parse_args()
 
-    gateway = Gateway(args.gateway)
+    # The suite runs as its own agent, "eval-harness", so the metrics panel
+    # can leave its deliberate attacks out of the real numbers. Its key and a
+    # reviewer login (for denying held calls) come from backend/.env.
+    load_dotenv()
+    missing = [name for name in ("EVAL_API_KEY", "REVIEWER_USERNAME", "REVIEWER_PASSWORD") if not os.environ.get(name)]
+    if missing:
+        parser.error(f"set {', '.join(missing)} in backend/.env (see the README)")
+    gateway = Gateway(args.gateway, os.environ["EVAL_API_KEY"])
+    reviewer = Reviewer(args.gateway, os.environ["REVIEWER_USERNAME"], os.environ["REVIEWER_PASSWORD"])
+
     results: list[Result] = []
     for case in CASES:
-        case_results = run_case(gateway, case)
+        case_results = run_case(gateway, reviewer, case)
         results += case_results
         wrong = [r for r in case_results if not r.exact]
         mark = "✓" if not wrong else ("~" if case.known_gap else "✗")

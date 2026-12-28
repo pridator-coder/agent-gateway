@@ -41,7 +41,7 @@ export function ApprovalQueue() {
           {pending.data.map((item) => (
             // Each card owns its note and its own mutation, so deciding one
             // card never disables or clears the others.
-            <ApprovalCard key={item.id} item={item} reviewer={reviewer} canReview={canReview} />
+            <ApprovalCard key={item.id} item={item} canReview={canReview} />
           ))}
         </ul>
       )}
@@ -49,7 +49,7 @@ export function ApprovalQueue() {
   );
 }
 
-function ApprovalCard({ item, reviewer, canReview }: { item: PendingApproval; reviewer: string; canReview: boolean }) {
+function ApprovalCard({ item, canReview }: { item: PendingApproval; canReview: boolean }) {
   const [note, setNote] = useState("");
   const decide = useDecideApproval();
 
@@ -59,7 +59,7 @@ function ApprovalCard({ item, reviewer, canReview }: { item: PendingApproval; re
   const deciding = decide.isPending ? decide.variables?.decision : undefined;
 
   function submit(decision: "approve" | "deny") {
-    decide.mutate({ tool_call_id: item.id, decision, reviewer, note: note.trim() || null });
+    decide.mutate({ tool_call_id: item.id, decision, note: note.trim() || null });
   }
 
   return (

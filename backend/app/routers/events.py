@@ -1,14 +1,15 @@
 from collections.abc import AsyncIterable
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.sse import EventSourceResponse
 
+from app.auth import check_login_briefly
 from app.events import broadcaster
 
 router = APIRouter(prefix="/v1", tags=["events"])
 
 
-@router.get("/events", response_class=EventSourceResponse)
+@router.get("/events", response_class=EventSourceResponse, dependencies=[Depends(check_login_briefly)])
 async def stream_events() -> AsyncIterable[dict]:
     """One long-lived response per open dashboard tab.
 

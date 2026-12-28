@@ -15,11 +15,12 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
+from app.auth import get_current_user
 from app.database import get_db
 from app.models import AgentSession, Approval, Policy, ToolCall
 from app.schemas import MetricsResponse
 
-router = APIRouter(prefix="/v1/metrics", tags=["metrics"])
+router = APIRouter(prefix="/v1/metrics", tags=["metrics"], dependencies=[Depends(get_current_user)])
 
 EVAL_AGENT = "eval-harness"
 
