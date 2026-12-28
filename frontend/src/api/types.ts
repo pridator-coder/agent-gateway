@@ -1,6 +1,6 @@
 // Shapes the API sends and receives. Keep these in lockstep with your
 // Pydantic models: if a field is renamed on the backend, change it here
-// and let the compiler point at every screen that breaks 
+// and let the compiler point at every screen that breaks.
 export type Verdict = "allow" | "block" | "require_approval" | "redact";
 
 export interface ToolCall {
@@ -33,7 +33,7 @@ export interface ApprovalSummary {
   decided_at: string;
 }
 
-// --- Session--------------------------------------------------------------
+// --- Session----------------------------------------------
 export interface AgentSession {
   id: string;
   agent_name: string;
@@ -60,7 +60,7 @@ export interface Clause {
 }
 
 // Swap this for the condition format you settled on in days 1–2.
-// One level of all/any is deliberately all the UI supports 
+// One level of all/any is deliberately all the UI supports. 
 export interface Condition {
   match: "all" | "any";
   clauses: Clause[];
@@ -96,7 +96,7 @@ export interface PendingApproval {
   requested_at: string;
 }
 
-// What a reviewer sends 
+// What a reviewer sends.
 export interface ApprovalInput {
   tool_call_id: number;
   decision: "approve" | "deny";
@@ -120,14 +120,14 @@ export interface Approval {
 
 // What /v1/events sends. Each says *what* changed; the dashboard re-fetches
 // the data itself. A union with a shared `type` field lets TypeScript know
-// which other fields exist once you've checked `type`.
+// which other field****ist once you've checked `type`.
 export type LiveEvent =
   | { type: "connected" }
   | { type: "tool_call.created"; id: number }
   | { type: "approval.decided"; tool_call_id: number; status: Approval["status"] }
   | { type: "session.updated"; id: string };
 
-// --- Metric-----------------------
+// --- Metric---------------------------------------------------
 export interface PolicyHits {
   name: string;
   action: Verdict;
@@ -162,4 +162,14 @@ export interface Metrics {
   sessions_with_tokens: number;
   top_policies: PolicyHits[];
   calls_per_hour: HourBucket[];
+}
+
+// --- Auth --------------------------------------------------------------------
+
+export type Role = "operator" | "reviewer";
+
+// Who's logged in, from GET /v1/auth/me.
+export interface Me {
+  username: string;
+  role: Role;
 }

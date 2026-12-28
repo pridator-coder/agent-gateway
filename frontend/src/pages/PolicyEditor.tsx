@@ -1,9 +1,5 @@
-// export function PolicyEditor() {
-//   return <h1>Policy Editor</h1>;
-// }
-
 import { useNavigate, useParams } from "react-router";
-import { usePolicy, useSavePolicy } from "../api/hooks";
+import { useMe, usePolicy, useSavePolicy } from "../api/hooks";
 import type { PolicyInput } from "../api/types";
 import { PolicyForm } from "../components/PolicyForm";
 import { ErrorBox, Loading } from "../components/QueryStatus";
@@ -16,6 +12,9 @@ export function PolicyEditor() {
 
   const policy = usePolicy(id);
   const save = useSavePolicy();
+  // Only operators change policies. The backend enforces this; the form
+  // just doesn't offer what would be refused.
+  const readOnly = useMe().data?.role !== "operator";
 
   if (id !== undefined && Number.isNaN(id)) return <ErrorBox error={new Error(`“${policyId}” is not a policy id.`)} />;
   if (id !== undefined && policy.isPending) return <Loading what="policy" />;
@@ -38,6 +37,7 @@ export function PolicyEditor() {
         initial={policy.data}
         onSubmit={handleSubmit}
         saving={save.isPending}
+        readOnly={readOnly}
         serverError={save.error}
       />
     </section>

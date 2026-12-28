@@ -1,7 +1,9 @@
 import { Link, Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
+import { RequireAuth } from "./components/RequireAuth";
 import { ApprovalQueue } from "./pages/ApprovalQueue";
 import { LiveFeed } from "./pages/LiveFeed";
+import { LoginPage } from "./pages/LoginPage";
 import { MetricsPage } from "./pages/MetricsPage";
 import { PolicyEditor } from "./pages/PolicyEditor";
 import { PolicyList } from "./pages/PolicyList";
@@ -15,11 +17,13 @@ function NotFound() {
   );
 }
 
-// Routes nest: every child renders inside Layout's <Outlet />.
+// Routes nest: every child renders inside Layout's <Outlet />, and the whole
+// Layout sits inside RequireAuth, so every page but /login needs a login.
 export default function App() {
   return (
     <Routes>
-      <Route element={<Layout />}>
+      <Route path="login" element={<LoginPage />} />
+      <Route element={<RequireAuth><Layout /></RequireAuth>}>
         <Route index element={<LiveFeed />} />
         <Route path="approvals" element={<ApprovalQueue />} />
         <Route path="policies" element={<PolicyList />} />

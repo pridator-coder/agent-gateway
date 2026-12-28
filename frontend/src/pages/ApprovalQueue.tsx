@@ -1,10 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { useDecideApproval, usePendingApprovals } from "../api/hooks";
+import { useDecideApproval, useMe, usePendingApprovals } from "../api/hooks";
 import type { PendingApproval } from "../api/types";
 import { ErrorBox, Loading } from "../components/QueryStatus";
-
-const REVIEWER_KEY = "reviewer-name";
 
 function waitingFor(iso: string): string {
   const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
@@ -18,16 +16,11 @@ function waitingFor(iso: string): string {
 export function ApprovalQueue() {
   const pending = usePendingApprovals();
 
-  // The initializer function runs once, on first render, so localStorage
-  // is read once rather than on every render.
-  const [reviewer, setReviewer] = useState(() => localStorage.getItem(REVIEWER_KEY) ?? "");
-
-  function changeReviewer(name: string) {
-    setReviewer(name);
-    // Saved here, in the event handler, not in a useEffect: the save is a
-    // direct result of typing, so it belongs with the typing.
-    localStorage.setItem(REVIEWER_KEY, name);
-  }
+  // The reviewer is whoever is logged in. Before authentication, anyone could
+  // type any name here; now the audit trail records a verified identity.
+  const me = useMe();
+  const reviewer = me.data?.username ?? "";
+  const canReview = me.data?.role === "reviewer";
 
   if (pending.isPending) return <Loading what="approvals" />;
   if (pending.isError) return <ErrorBox error={pending.error} />;
@@ -36,16 +29,9 @@ export function ApprovalQueue() {
     <section>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-xl font-semibold">Approvals</h1>
-        <div>
-          <label htmlFor="reviewer" className="mb-1 block text-sm font-medium">Reviewing as</label>
-          <input
-            id="reviewer"
-            className="rounded border border-zinc-300 px-2 py-1.5 focus:border-zinc-900 focus:outline-none"
-            value={reviewer}
-            onChange={(e) => changeReviewer(e.target.value)}
-            placeholder="Your name"
-          />
-        </div>
+        <span className="text-sm text-zinc-500">
+          {canReview ? <>Reviewing as <span className="font-medium text-zinc-900">{reviewer}</span></> : "Only reviewers can approve or deny."}
+        </span>
       </div>
 
       {pending.data.length === 0 ? (
@@ -55,7 +41,7 @@ export function ApprovalQueue() {
           {pending.data.map((item) => (
             // Each card owns its note and its own mutation, so deciding one
             // card never disables or clears the others.
-            <ApprovalCard key={item.id} item={item} reviewer={reviewer.trim()} />
+            <ApprovalCard key={item.id} item={item} reviewer={reviewer} canReview={canReview} />
           ))}
         </ul>
       )}
@@ -63,11 +49,11 @@ export function ApprovalQueue() {
   );
 }
 
-function ApprovalCard({ item, reviewer }: { item: PendingApproval; reviewer: string }) {
+function ApprovalCard({ item, reviewer, canReview }: { item: PendingApproval; reviewer: string; canReview: boolean }) {
   const [note, setNote] = useState("");
   const decide = useDecideApproval();
 
-  const canDecide = reviewer !== "" && !decide.isPending;
+  const canDecide = canReview && !decide.isPending;
   // decide.variables is what was passed to mutate(), so the card knows
   // which button was clicked while the request is in flight.
   const deciding = decide.isPending ? decide.variables?.decision : undefined;
@@ -123,9 +109,6 @@ function ApprovalCard({ item, reviewer }: { item: PendingApproval; reviewer: str
         </button>
       </div>
 
-      {reviewer === "" && (
-        <p className="mt-2 text-sm text-zinc-500">Enter your name above to approve or deny.</p>
-      )}
       {decide.isError && (
         <p role="alert" className="mt-2 text-sm text-red-700">{decide.error.message}</p>
       )}

@@ -1,4 +1,4 @@
-import type { AgentSession, Approval, ApprovalInput, Metrics, PendingApproval, Policy, PolicyInput, ToolCall } from "./types"
+import type { AgentSession, Approval, ApprovalInput, Me, Metrics, PendingApproval, Policy, PolicyInput, ToolCall } from "./types"
 export const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 // fetch() only rejects on network failure. A 404 or 422 "succeeds", so
@@ -18,6 +18,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(`${BASE_URL}${path}`, {
       ...init,
+      // Send the login cookie. Without this, a request to another origin
+      // (the API on :8000, from the dashboard on :5173) leaves cookies behind.
+      credentials: "include",
       headers: { "Content-Type": "application/json", ...init?.headers },
     });
   } catch {
@@ -57,6 +60,11 @@ function query(params: Record<string, string | undefined>) {
   return entries.length ? `?${new URLSearchParams(entries)}` : "";
 }
 export const api = {
+  login: (username: string, password: string) =>
+    request<Me>("/v1/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+  logout: () => request<void>("/v1/auth/logout", { method: "POST" }),
+  me: () => request<Me>("/v1/auth/me"),
+
   listToolCalls: (sessionId?: string) =>
     request<ToolCall[]>(`/v1/tool-calls${query({ session_id: sessionId })}`),
 

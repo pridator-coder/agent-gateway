@@ -1,14 +1,11 @@
-// export function PolicyList() {
-//   return <h1>Policy List</h1>;
-// }
-
 import { Link } from "react-router";
-import { usePolicies } from "../api/hooks";
+import { useMe, usePolicies } from "../api/hooks";
 import { ErrorBox, Loading } from "../components/QueryStatus";
 import { VerdictBadge } from "../components/VerdictBadge";
 
 export function PolicyList() {
   const policies = usePolicies();
+  const isOperator = useMe().data?.role === "operator";
 
   if (policies.isPending) return <Loading what="policies" />;
   if (policies.isError) return <ErrorBox error={policies.error} />;
@@ -20,9 +17,11 @@ export function PolicyList() {
     <section>
       <div className="mb-4 flex items-baseline justify-between">
         <h1 className="text-xl font-semibold">Policies</h1>
-        <Link to="/policies/new" className="rounded bg-zinc-900 px-3 py-1.5 text-sm text-white hover:bg-zinc-700">
+        {isOperator && (
+          <Link to="/policies/new" className="rounded bg-zinc-900 px-3 py-1.5 text-sm text-white hover:bg-zinc-700">
           New policy
         </Link>
+        )}
       </div>
       {sorted.length === 0 ? (
         <p className="text-zinc-500">No policies yet. Every call is allowed until you add one.</p>

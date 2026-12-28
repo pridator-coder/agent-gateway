@@ -10,7 +10,7 @@ const BACKSTOP_INTERVAL = 30_000;
 
 // Query keys are the cache's addresses. Defining them in one place means
 // a mutation can invalidate exactly the right entries.
-// Keys match by prefix: invalidating ["policies"] also hits ["policies",3].
+// Keys match by prefix: invalidating ["policies"] also hits ["policies,3].
 export const keys = {
   toolCalls: (sessionId?: string) => ["tool-calls", { sessionId }] as const,
   policies: ["policies"] as const,
@@ -18,7 +18,34 @@ export const keys = {
   pendingApprovals: ["approvals", "pending"] as const,
   session: (id: string) => ["sessions", id] as const,
   metrics: (hours: number, includeEvals: boolean) => ["metrics", { hours, includeEvals }] as const,
+  me: ["me"] as const,
 };
+
+// --- Auth --------------------------------------------------------------------
+
+// Who's logged in. Fetched once and kept: it only changes on login or logout,
+// and both of those update this cache entry directly.
+export function useMe() {
+  return useQuery({ queryKey: keys.me, queryFn: api.me, staleTime: Infinity });
+}
+
+export function useLogin() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ username, password }: { username: string; password: string }) => api.login(username, password),
+    onSuccess: (me) => queryClient.setQueryData(keys.me, me),
+  });
+}
+
+export function useLogout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.logout,
+    // Forget everything fetched as this user, so the next person to log in
+    // on this browser never sees it, even for a moment.
+    onSettled: () => queryClient.clear(),
+  });
+}
 
 export function useToolCalls(sessionId?: string, options?: { live?: boolean }) {
   return useQuery({
@@ -46,7 +73,7 @@ export function useMetrics(hours: number, includeEvals: boolean) {
     // change, instead of flashing a loading message.
     placeholderData: (previous) => previous,
   });
-}  
+}
 export function usePolicies() {
   return useQuery({ queryKey: keys.policies, queryFn: api.listPolicies });
 }
@@ -101,7 +128,9 @@ export function useLiveEvents() {
   // This is what effects are for: keeping React in sync with something
   // outside it, here a network connection. The cleanup closes it.
   useEffect(() => {
-    const source = new EventSource(`${BASE_URL}/v1/events`);
+    // withCredentials sends the login cookie with the stream. EventSource
+    // can't set headers, which is one reason the login lives in a cookie.
+    const source = new EventSource(`${BASE_URL}/v1/events`, { withCredentials: true });
 
     source.onopen = () => setConnected(true);
     // EventSource reconnects by itself after an error, so there's nothing

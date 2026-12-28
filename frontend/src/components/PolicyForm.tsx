@@ -140,12 +140,13 @@ interface Props {
   onSubmit: (input: PolicyInput) => void;
   saving: boolean;
   serverError: Error | null;
+  readOnly?: boolean; // shown, but not editable (for reviewers)
 }
 
 const input = "w-full rounded border border-zinc-300 px-2 py-1.5 focus:border-zinc-900 focus:outline-none";
 const fieldError = "mt-1 text-sm text-red-700";
 
-export function PolicyForm({ initial, onSubmit, saving, serverError }: Props) {
+export function PolicyForm({ initial, onSubmit, saving, serverError, readOnly = false }: Props) {
   // useState's initializer runs once per mount. The parent's `key` prop is
   // what remounts this form when a different policy is loaded.
   const [draft, setDraft] = useState<Draft>(() => toDraft(initial));
@@ -180,6 +181,13 @@ export function PolicyForm({ initial, onSubmit, saving, serverError }: Props) {
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
+      {readOnly && (
+        <p className="rounded border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-600">
+          You can view this policy. Only operators can change policies.
+        </p>
+      )}
+      {/* A disabled fieldset disables every input inside it in one go. */}
+      <fieldset disabled={readOnly} className="space-y-6">
       {serverError && (
         <div role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-red-800">
           The policy wasn’t saved: {serverError.message}
@@ -298,8 +306,10 @@ export function PolicyForm({ initial, onSubmit, saving, serverError }: Props) {
         Enabled
       </label>
 
+      </fieldset>
+
       <div className="flex items-center gap-4 border-t border-zinc-200 pt-4">
-        <button type="submit" disabled={saving}
+        <button type="submit" disabled={saving || readOnly}
           className="rounded bg-zinc-900 px-4 py-2 text-white hover:bg-zinc-700 disabled:opacity-50">
           {saving ? "Saving…" : "Save policy"}
         </button>
