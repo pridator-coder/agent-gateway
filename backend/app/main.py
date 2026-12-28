@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
-from app.routers import tool_calls, policies, approvals, events, sessions, tools, metrics
+from app.routers import tool_calls, policies, approvals, events, sessions, tools, metrics, auth
 import asyncio
 from contextlib import asynccontextmanager
 
@@ -40,6 +40,7 @@ app.include_router(events.router)
 app.include_router(sessions.router)
 app.include_router(tools.router)
 app.include_router(metrics.router)
+app.include_router(auth.router)
 
 
 @app.get("/health")

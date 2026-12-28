@@ -128,3 +128,36 @@ class Tool(Base):
     args_schema: Mapped[dict[str, Any]] = mapped_column(JSONB)
     risk_level: Mapped[str] = mapped_column(String(16))
     enabled: Mapped[bool] = mapped_column(Boolean, server_default=true())
+
+class User(Base):
+    """A person who uses the dashboard: an operator (edits policies) or a
+    reviewer (approves and denies held calls)."""
+
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("role IN ('operator', 'reviewer')", name="ck_users_role"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(50), unique=True)
+    # Never the password itself: an Argon2 hash, which can check a password
+    # but can't be turned back into one.
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(16))
+    active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AgentKey(Base):
+    """An API key an agent presents in the X-API-Key header. The key names
+    the agent, so a session's agent_name can't be made up by the caller."""
+
+    __tablename__ = "agent_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    # SHA-256 of the key. The key itself is shown once, when created.
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    prefix: Mapped[str] = mapped_column(String(16))  # the first few characters, to tell keys apart
+    active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
